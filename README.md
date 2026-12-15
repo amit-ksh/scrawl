@@ -1,0 +1,98 @@
+# Scrawl
+
+**Turn unfinished thoughts into visual systems.** Dump messy notes, or talk it out,
+and Scrawl maps them: ideas become cards, related cards are grouped, and arrows
+show how they connect. New dumps link into the existing map instead of starting
+over, and the AI only *suggests*: you keep or discard each card, and anything
+you've edited is never touched again.
+
+Built for [Build Break](https://buildbreak.sh) on Convex.
+
+## Features
+
+- **Inbox:** type or paste a dump, or record one with **Talk it out**. Each dump shows its live status: queued, mapping, mapped or failed (with Retry).
+- **AI mapping:** cards (idea / question / task / risk / fact), themed groups and labelled arrows, saved as dashed *suggested* items. Keep (✓), discard (✕), click a dashed arrow to keep it, or **Accept all / Reject all**.
+- **Grows with you:** every card is embedded. A new dump finds related cards with vector search, and links to them.
+- **What's missing?** reviews the map and suggests open questions, risks and next steps.
+- **Hand editing:** double-click to add or edit, drag to connect, Delete to remove. Moved or edited cards are locked from AI changes.
+- **Tidy:** a layered auto-layout (elkjs) that keeps each group together.
+- **Live:** every screen is a live Convex query, so open tabs update together.
+- **Accounts:** username + passkey sign-in (Convex Auth). Every function checks ownership.
+
+## Stack
+
+| Part | Choice |
+|---|---|
+| Backend, database, auth, file storage, scheduling, vector search | Convex (`convex/`) |
+| Sign-in | Convex Auth, username + passkey |
+| AI model | Amazon Bedrock via the AI SDK (`ai`, `@ai-sdk/amazon-bedrock`). Default `us.amazon.nova-2-lite-v1:0`, set by `BEDROCK_MODEL_ID` |
+| Embeddings | Amazon Titan Text Embeddings V2 (1024 dimensions) |
+| Voice | AssemblyAI (`assemblyai`) |
+| Rate limits | `@convex-dev/rate-limiter` (dumps per user per hour) |
+| Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query (`@convex-dev/react-query`), React Flow, Motion |
+
+The design system is documented in [DESIGN.md](DESIGN.md), and the product plan in [PLAN.md](PLAN.md).
+
+## How a dump becomes a map
+
+1. `dumps.addText` / `dumps.addVoice` saves the dump and schedules `ai.processDump`.
+2. A voice dump is transcribed by AssemblyAI. The audio bytes are uploaded from Convex storage, so it also works on a local deployment.
+3. The text is embedded with Titan, and vector search finds the 15 closest cards on the canvas. The latest 10 cards are added too.
+4. Bedrock returns cards, groups and links as a schema-checked object. Existing cards are shown to it as `E1…`, so it can't invent ids.
+5. `pipeline.apply` saves everything as suggestions, places new cards near the cards they link to or inside their group, and never changes existing cards. A watchdog fails any dump still processing after 3 minutes.
+
+## Run it locally
+
+Requirements: Node 22+, an AWS account with Bedrock access in `us-east-1`, and optionally an AssemblyAI API key.
+
+```sh
+npm install
+npx convex dev            # first run creates a deployment and writes .env.local
+npx vite                  # http://localhost:5173 (fixed port; passkeys are bound to it)
+```
+
+Set these on the Convex deployment (`npx convex env set NAME value`, or the dashboard):
+
+| Variable | Needed for | Notes |
+|---|---|---|
+| `AWS_PROFILE` | AI, local only | A `~/.aws` profile with Bedrock access, e.g. `actionbox-app` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AI, cloud | Keys of an IAM user that may call `bedrock:InvokeModel` on the two models |
+| `BEDROCK_REGION` | AI | Default `us-east-1` |
+| `BEDROCK_MODEL_ID` | AI | Default `us.amazon.nova-2-lite-v1:0`; `us.anthropic.claude-haiku-5-5` once enabled |
+| `BEDROCK_EMBEDDING_MODEL_ID` | AI | Default `amazon.titan-embed-text-v2:0` |
+| `ASSEMBLYAI_API_KEY` | Voice | Without it, voice dumps fail with a clear message |
+| `PASSKEY_RP_ID`, `PASSKEY_ORIGIN` | Production | e.g. `scrawl.example.com` and `https://scrawl.example.com` |
+
+## Deploy
+
+Live at **https://scrawl-ten.vercel.app**. The Convex backend is the production deployment of the `scrawl` project.
+
+Deploys run from the CLI:
+
+```sh
+npx convex deploy -y          # backend → production Convex
+vercel deploy --prod --yes    # frontend → Vercel (builds with `npm run build`)
+```
+
+- Vercel project variable: `VITE_CONVEX_URL` = the production `.convex.cloud` URL.
+- Production Convex variables: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (IAM user `scrawl-prod`), `BEDROCK_REGION`, `ASSEMBLYAI_API_KEY`, `PASSKEY_RP_ID=scrawl-ten.vercel.app`, `PASSKEY_ORIGIN=https://scrawl-ten.vercel.app`.
+- A custom domain needs new `PASSKEY_*` values. Passkeys made on the old domain stop working there.
+
+### AWS access
+
+IAM policy `scrawl-bedrock-invoke` allows only `bedrock:InvokeModel` on Nova 2 Lite, Claude Haiku 5.5 and Titan Text Embeddings V2. It is attached to two IAM users:
+
+| User | Used by | Credentials |
+|---|---|---|
+| `scrawl-dev` | the local dev deployment | `~/.aws` profile `scrawl-dev`; set `AWS_PROFILE=scrawl-dev` on the dev deployment |
+| `scrawl-prod` | the production deployment | access key stored only in Convex production variables |
+
+To rotate a key: `aws iam create-access-key --user-name scrawl-prod`, update the two Convex variables, then delete the old key.
+
+## Scripts
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Convex dev + Vite |
+| `npm run build` | Typecheck and production build |
+| `npm run lint` | Typecheck and ESLint |

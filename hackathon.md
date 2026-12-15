@@ -1,0 +1,58 @@
+# Hackathon log
+
+- **Project:** Scrawl
+- **Event:** Build Break
+- **What it does:** Dump messy notes or talk it out, and Scrawl maps the ideas into grouped, connected cards that keep growing as you think.
+- **Live app:** https://scrawl-ten.vercel.app
+- **Repo:** none
+- **Frontend:** Vercel
+- **Convex deployment:** https://proficient-guineapig-395.convex.cloud
+- **Components:** @convex-dev/auth, @convex-dev/rate-limiter
+- **Partner stack:** convex, assemblyai
+- **Convex features:** schema, indexes, vector search, queries, mutations, actions, internal functions, scheduled functions, file storage, realtime queries, components
+- **Auth:** Convex Auth
+- **AI models:** us.amazon.nova-2-lite-v1:0 (Bedrock, default), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
+- **Started:** 2026-12-15T03:22:37Z
+- **Last updated:** 2026-12-15T05:32:50Z
+
+## Partner evidence
+
+- **Convex:** schema with a vector index, live queries, mutations, a Node action pipeline, scheduled jobs, file storage for recordings, Convex Auth and rate-limiter components (`convex/schema.ts`, `convex/ai.ts`, `convex/pipeline.ts`, `convex/dumps.ts`, `convex/convex.config.ts`)
+- **AssemblyAI:** transcribes voice dumps before they are mapped (`convex/ai.ts`, `src/components/VoiceButton.tsx`, `package.json`)
+
+## Log
+
+### 2026-12-15
+Started the app from the Convex React + Vite starter template. It ships a
+`numbers` table, a realtime query that lists the latest numbers, and a mutation
+that adds one, rendered in the React client. Convex features: schema, query,
+mutation, action, realtime queries (`convex/schema.ts`, `convex/myFunctions.ts`,
+`src/App.tsx`). No Git repository yet, so the dates come from file
+modification times.
+
+### 2026-12-15 - working tree
+Replaced the starter with Scrawl: username + passkey sign-in with Convex Auth,
+canvases with ownership checks on every function, and a React Flow canvas where
+cards and arrows are added, edited, connected and deleted, all from one live
+query. Added a dark editorial design system with Motion animations, and moved
+data access to TanStack Query through `@convex-dev/react-query`
+(`convex/auth.ts`, `convex/canvases.ts`, `convex/nodes.ts`, `convex/edges.ts`,
+`src/components/CanvasPage.tsx`, `DESIGN.md`).
+
+### 2026-12-15 - working tree
+Dumps become maps. A text dump schedules a Node action that embeds it with
+Titan, finds related cards with vector search, and asks a Bedrock model for
+cards, groups and links, saved as suggestions the user keeps or discards. Added
+"What's missing?", group-aware Tidy with elkjs, a watchdog for interrupted runs,
+and per-user rate limits (`convex/ai.ts`, `convex/pipeline.ts`,
+`convex/suggestions.ts`, `convex/lib/limits.ts`, `src/components/Inbox.tsx`).
+
+### 2026-12-15 - working tree
+Voice dumps: the browser records audio into Convex file storage and AssemblyAI
+transcribes it before mapping (`src/components/VoiceButton.tsx`, `convex/ai.ts`).
+
+### 2026-12-15 - working tree
+Deployed: the Convex backend to production and the frontend to Vercel with the
+CLI. Bedrock runs under least-privilege IAM users for dev and prod, and a voice
+dump was transcribed and mapped end to end (`vercel.json`, `.vercelignore`,
+`README.md`).

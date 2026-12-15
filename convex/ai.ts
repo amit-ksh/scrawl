@@ -1,0 +1,257 @@
+"use node";
+/**
+ * The AI pipeline: (voice → AssemblyAI transcript) → Titan embedding → vector search for related
+ * cards → Bedrock model proposes cards, groups and links → saved as suggestions.
+ */
+import { v } from "convex/values";
+import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+import { embed, embedMany, generateText, NoObjectGeneratedError, Output } from "ai";
+import { AssemblyAI } from "assemblyai";
+import { z } from "zod";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { env, internalAction, type ActionCtx } from "./_generated/server";
+import { EMBEDDING_DIMENSIONS } from "./schema";
+
+const DEFAULT_MODEL = "us.amazon.nova-2-lite-v1:0";
+const DEFAULT_EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0";
+
+function bedrock() {
+  return createAmazonBedrock({
+    region: env.BEDROCK_REGION ?? "us-east-1",
+    credentialProvider: fromNodeProviderChain(env.AWS_PROFILE ? { profile: env.AWS_PROFILE } : {}),
+  });
+}
+
+async function embedOne(text: string): Promise<number[]> {
+  const { embedding } = await embed({
+    model: bedrock().embedding(env.BEDROCK_EMBEDDING_MODEL_ID ?? DEFAULT_EMBEDDING_MODEL),
+    value: text.slice(0, 8000),
+    providerOptions: { bedrock: { dimensions: EMBEDDING_DIMENSIONS, normalize: true } },
+  });
+  return embedding;
+}
+
+async function embedAll(texts: string[]): Promise<number[][]> {
+  if (texts.length === 0) return [];
+  const { embeddings } = await embedMany({
+    model: bedrock().embedding(env.BEDROCK_EMBEDDING_MODEL_ID ?? DEFAULT_EMBEDDING_MODEL),
+    values: texts.map((t) => t.slice(0, 8000)),
+    maxParallelCalls: 5,
+    providerOptions: { bedrock: { dimensions: EMBEDDING_DIMENSIONS, normalize: true } },
+  });
+  return embeddings;
+}
+
+const KINDS = ["idea", "question", "task", "risk", "fact"] as const;
+const LINK_KINDS = ["causes", "depends", "supports", "contradicts", "relates"] as const;
+
+const Proposal = z.object({
+  groups: z
+    .array(z.object({ key: z.string().describe("New group key, e.g. NG1"), title: z.string().describe("2-4 words") }))
+    .describe("New themes. Reuse an existing group (G#) instead when one fits."),
+  cards: z.array(
+    z.object({
+      key: z.string().describe("New card key: N1, N2, ..."),
+      text: z.string().describe("One short, specific statement, at most 12 words"),
+      detail: z.string().optional().describe("Optional extra context, at most 25 words"),
+      kind: z.enum(KINDS),
+      group: z.string().optional().describe("A new group key (NG#) or an existing group id (G#)"),
+    }),
+  ),
+  links: z.array(
+    z.object({
+      from: z.string().describe("Card key (N#) or existing card id (E#)"),
+      to: z.string().describe("Card key (N#) or existing card id (E#)"),
+      kind: z.enum(LINK_KINDS),
+      label: z.string().optional().describe("At most 3 words"),
+    }),
+  ),
+});
+type Proposal = z.infer<typeof Proposal>;
+
+const MAP_INSTRUCTIONS = `You turn messy, unfinished thinking into a clear concept map.
+
+Rules:
+- Split the new input into separate cards. Each card holds one specific thought, at most 12 words, in the user's own voice. Don't invent facts they didn't say.
+- kind: idea (a proposal or option), question (open or unsure), task (something to do), risk (a worry or threat), fact (a known constraint or data point).
+- Existing cards are listed as E1, E2, ... Never repeat an existing card. Link new cards to existing ones whenever they relate.
+- Links point from cause to effect, or from a dependent to what it depends on. kind: causes, depends, supports, contradicts, relates. Only add links that are clearly implied.
+- Group cards into a few themes. Reuse existing groups (G#) when they fit; otherwise create at most 3 new ones (NG1...).
+- Prefer 3 to 12 cards. Fewer, sharper cards beat many vague ones.
+Return only the structured object.`;
+
+const GAPS_INSTRUCTIONS = `You review a concept map and point out what's missing.
+
+Rules:
+- Suggest 2 to 6 new cards: open questions that matter, risks nobody named, or concrete next steps.
+- Each card is specific to this map, at most 12 words. Don't restate existing cards.
+- Link every new card to the existing card (E#) it is about.
+- kind: question, risk, or task. Use existing groups (G#) when they fit; don't create new groups.
+Return only the structured object.`;
+
+/** Pulls the first JSON object out of model text (bare, fenced, or after a preamble). */
+function extractJson(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const src = fenced ? fenced[1] : text;
+  const start = src.indexOf("{");
+  const end = src.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("The model didn't return a map");
+  return JSON.parse(src.slice(start, end + 1));
+}
+
+async function propose(instructions: string, prompt: string): Promise<Proposal> {
+  const model = bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL);
+  try {
+    const { output } = await generateText({
+      model,
+      output: Output.object({ schema: Proposal }),
+      instructions,
+      prompt,
+      maxOutputTokens: 4000,
+      abortSignal: AbortSignal.timeout(90_000),
+    });
+    return output;
+  } catch (err) {
+    if (NoObjectGeneratedError.isInstance(err) && err.text) return Proposal.parse(extractJson(err.text));
+    throw err;
+  }
+}
+
+async function transcribe(ctx: ActionCtx, storageId: Id<"_storage">): Promise<string> {
+  const apiKey = env.ASSEMBLYAI_API_KEY;
+  if (!apiKey) throw new Error("Voice isn't set up yet: ASSEMBLYAI_API_KEY is missing on the deployment.");
+  const blob = await ctx.storage.get(storageId);
+  if (blob === null) throw new Error("Recording not found");
+  const client = new AssemblyAI({ apiKey });
+  // Upload the bytes: storage URLs of a local deployment aren't reachable from AssemblyAI.
+  const transcript = await client.transcripts.transcribe({
+    audio: Buffer.from(await blob.arrayBuffer()),
+    speech_models: ["universal-3-5-pro", "universal-2"],
+    language_detection: true,
+  });
+  if (transcript.status === "error") throw new Error(`Transcription failed: ${transcript.error ?? "unknown error"}`);
+  const text = (transcript.text ?? "").trim();
+  if (!text) throw new Error("No speech found in the recording.");
+  return text;
+}
+
+function friendly(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/not available for this account|use case details|AccessDenied|not authorized|Forbidden/i.test(msg)) {
+    return "The AWS account can't use this AI model. Check its Bedrock permissions and model access.";
+  }
+  if (/credential|Could not load credentials|ExpiredToken|security token/i.test(msg)) {
+    return "AWS credentials are missing or expired on the deployment.";
+  }
+  if (/throttl|rate/i.test(msg)) return "The AI service is busy. Retry in a minute.";
+  if (/timeout|aborted/i.test(msg)) return "The AI took too long. Retry, or split the dump.";
+  return msg.slice(0, 200);
+}
+
+export const processDump = internalAction({
+  args: { dumpId: v.id("dumps") },
+  returns: v.null(),
+  handler: async (ctx, { dumpId }) => {
+    const job = await ctx.runMutation(internal.pipeline.start, { dumpId });
+    if (job === null) return null;
+    try {
+      let text = job.text;
+      if (job.kind === "voice") {
+        if (!job.storageId) throw new Error("Recording missing");
+        text = await transcribe(ctx, job.storageId);
+        await ctx.runMutation(internal.pipeline.setText, { dumpId, text });
+      }
+
+      // Backfill embeddings for hand-made cards so they can be found too.
+      const missing = await ctx.runQuery(internal.pipeline.missingEmbeddings, { canvasId: job.canvasId });
+      if (missing.length) {
+        const vecs = await embedAll(missing.map((m) => m.text));
+        await ctx.runMutation(internal.pipeline.setEmbeddings, {
+          items: missing.map((m, i) => ({ nodeId: m.nodeId, embedding: vecs[i] })),
+        });
+      }
+
+      // Related cards: vector search on the new text, plus the most recent cards.
+      let related: Id<"nodes">[] = [];
+      if (job.kind !== "gaps") {
+        const vector = await embedOne(text);
+        const hits = await ctx.vectorSearch("nodes", "by_embedding", {
+          vector,
+          limit: 15,
+          filter: (q) => q.eq("canvasId", job.canvasId),
+        });
+        related = hits.filter((h) => h._score > 0.25).map((h) => h._id);
+      }
+      const context = await ctx.runQuery(internal.pipeline.context, {
+        canvasId: job.canvasId,
+        nodeIds: related,
+        recent: job.kind === "gaps" ? 60 : 10,
+      });
+
+      // Short handles keep the model from inventing ids.
+      const eId = new Map<string, Id<"nodes">>();
+      const gId = new Map<string, Id<"groups">>();
+      const handleOf = new Map<string, string>();
+      context.nodes.forEach((n, i) => {
+        eId.set(`E${i + 1}`, n._id);
+        handleOf.set(n._id, `E${i + 1}`);
+      });
+      context.groups.forEach((g, i) => {
+        gId.set(`G${i + 1}`, g._id);
+        handleOf.set(g._id, `G${i + 1}`);
+      });
+      const existingCards = context.nodes.length
+        ? context.nodes
+            .map((n) => `${handleOf.get(n._id)} [${n.kind}${n.groupId ? `, ${handleOf.get(n.groupId)}` : ""}] ${n.text}`)
+            .join("\n")
+        : "(none yet)";
+      const existingGroups = context.groups.length
+        ? context.groups.map((g) => `${handleOf.get(g._id)}: ${g.title}`).join("\n")
+        : "(none yet)";
+      const existingLinks = context.edges
+        .map((e) => `${handleOf.get(e.from)} -${e.kind}-> ${handleOf.get(e.to)}`)
+        .join("\n");
+
+      const prompt =
+        job.kind === "gaps"
+          ? `Existing groups:\n${existingGroups}\n\nExisting cards:\n${existingCards}\n\nExisting links:\n${existingLinks || "(none)"}\n\nWhat is missing from this map?`
+          : `Existing groups:\n${existingGroups}\n\nExisting cards:\n${existingCards}\n\nNew input${job.kind === "voice" ? " (a voice transcript)" : ""}:\n"""\n${text}\n"""`;
+
+      const proposal = await propose(job.kind === "gaps" ? GAPS_INSTRUCTIONS : MAP_INSTRUCTIONS, prompt);
+
+      const created = await ctx.runMutation(internal.pipeline.apply, {
+        dumpId,
+        groups: job.kind === "gaps" ? [] : proposal.groups.map((g) => ({ key: g.key, title: g.title })),
+        cards: proposal.cards.map((c) => ({
+          key: c.key,
+          text: c.text,
+          detail: c.detail,
+          kind: c.kind,
+          groupKey: c.group && !gId.has(c.group) ? c.group : undefined,
+          groupId: c.group ? gId.get(c.group) : undefined,
+        })),
+        links: proposal.links.map((l) => ({
+          fromKey: eId.has(l.from) ? undefined : l.from,
+          fromId: eId.get(l.from),
+          toKey: eId.has(l.to) ? undefined : l.to,
+          toId: eId.get(l.to),
+          kind: l.kind,
+          label: l.label,
+        })),
+      });
+
+      if (created.length) {
+        const vecs = await embedAll(created.map((c) => c.text));
+        await ctx.runMutation(internal.pipeline.setEmbeddings, {
+          items: created.map((c, i) => ({ nodeId: c.nodeId, embedding: vecs[i] })),
+        });
+      }
+    } catch (err) {
+      console.error("dump failed", dumpId, err);
+      await ctx.runMutation(internal.pipeline.fail, { dumpId, error: friendly(err) });
+    }
+    return null;
+  },
+});

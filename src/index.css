@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/caveat";
+
+/*
+ * Scrawl design tokens. See DESIGN.md for how to use them.
+ * Dark "night desk" surfaces, cream paper for content, one lime accent,
+ * a handwriting pink for annotations, and a rainbow set for decoration only.
+ */
+@theme {
+  /* Surfaces */
+  --color-night: #0c0c0c;
+  --color-surface: #141417;
+  --color-surface-2: #1b1b1f;
+  --color-line: #292929;
+  --color-line-soft: #1e1e21;
+
+  /* Text on night */
+  --color-chalk: #f2f0ea;
+  --color-muted: #8f8d87;
+  --color-faint: #5e5e5e;
+
+  /* Paper (content cards) */
+  --color-paper: #f0eee5;
+  --color-paper-2: #e7e4d8;
+  --color-paper-line: #d6d2c4;
+  --color-ink: #1d1c19;
+  --color-ink-soft: #5b584f;
+
+  /* Accent + annotation */
+  --color-lime: #cbf55d;
+  --color-lime-bright: #d3ff59;
+  --color-lime-ink: #10120a;
+  --color-scribble: #e8457c;
+
+  /* Rainbow (decoration, node kinds, edge kinds) */
+  --color-sky: #74d6fb;
+  --color-coral: #f37e66;
+  --color-violet: #8f6bff;
+  --color-magenta: #e04fb0;
+  --color-teal: #34c9a2;
+  --color-amber: #f5c84b;
+
+  /* Type */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-hand: "Caveat Variable", "Segoe Print", cursive;
+
+  /* Radii: mostly square, like paper and print */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-night);
+  color: var(--color-chalk);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-lime);
+  color: var(--color-lime-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 2px;
+}
+
+@utility font-display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
+}
+
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Film grain for rainbow bars and hero surfaces. */
+@utility grain {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.22;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+}
+
+/* Lined paper texture */
+@utility ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 23px,
+    color-mix(in srgb, var(--color-paper-line) 55%, transparent) 23px 24px
+  );
+}
+
+/* React Flow on the night desk */
+.react-flow {
+  --xy-background-color: var(--color-night);
+  --xy-edge-label-background-color: var(--color-night);
+  --xy-edge-label-color: var(--color-muted);
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: rgb(12 12 12 / 0.7);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-surface-2);
+  --xy-controls-button-color: var(--color-chalk);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-selection-background-color: rgb(203 245 93 / 0.06);
+  --xy-selection-border: 1px dashed var(--color-lime);
+}
+.react-flow__controls,
+.react-flow__minimap {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: none;
+}
+.react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-night);
+  background: var(--color-muted);
+}
+.react-flow__handle:hover {
+  background: var(--color-lime);
+}
+.react-flow__node.selected .sc-card {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 3px;
+}
+.react-flow__attribution {
+  background: transparent;
+}
+.react-flow__attribution a {
+  color: var(--color-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}

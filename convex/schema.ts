@@ -1,0 +1,92 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+/** Dimensions of Amazon Titan Text Embeddings V2 (the default output size). */
+export const EMBEDDING_DIMENSIONS = 1024;
+
+export const nodeKind = v.union(
+  v.literal("idea"),
+  v.literal("question"),
+  v.literal("task"),
+  v.literal("risk"),
+  v.literal("fact"),
+);
+export const edgeKind = v.union(
+  v.literal("causes"),
+  v.literal("depends"),
+  v.literal("supports"),
+  v.literal("contradicts"),
+  v.literal("relates"),
+);
+/** AI output starts as "suggested" (ghost); the user accepts it. */
+export const itemState = v.union(v.literal("suggested"), v.literal("accepted"));
+
+export default defineSchema({
+  users: defineTable({}),
+
+  canvases: defineTable({
+    ownerId: v.id("users"),
+    title: v.string(),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId", "updatedAt"]),
+
+  dumps: defineTable({
+    canvasId: v.id("canvases"),
+    /** text: typed or pasted; voice: recorded then transcribed; gaps: "what's missing?" on the map. */
+    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps")),
+    text: v.string(),
+    storageId: v.optional(v.id("_storage")),
+    /** What the AI added, for the inbox list. */
+    result: v.optional(v.object({ cards: v.number(), links: v.number() })),
+    status: v.union(
+      v.literal("queued"),
+      v.literal("processing"),
+      v.literal("done"),
+      v.literal("failed"),
+    ),
+    error: v.optional(v.string()),
+  }).index("by_canvas", ["canvasId"]),
+
+  groups: defineTable({
+    canvasId: v.id("canvases"),
+    title: v.string(),
+    color: v.string(),
+    state: itemState,
+    dumpId: v.optional(v.id("dumps")),
+  }).index("by_canvas", ["canvasId"]),
+
+  nodes: defineTable({
+    canvasId: v.id("canvases"),
+    text: v.string(),
+    detail: v.optional(v.string()),
+    kind: nodeKind,
+    groupId: v.optional(v.id("groups")),
+    x: v.number(),
+    y: v.number(),
+    state: itemState,
+    /** Set once the user edits or moves it: the AI never changes it again. */
+    locked: v.boolean(),
+    dumpId: v.optional(v.id("dumps")),
+    embedding: v.optional(v.array(v.float64())),
+  })
+    .index("by_canvas", ["canvasId"])
+    .index("by_dump", ["dumpId"])
+    .vectorIndex("by_embedding", {
+      vectorField: "embedding",
+      dimensions: EMBEDDING_DIMENSIONS,
+      filterFields: ["canvasId"],
+    }),
+
+  edges: defineTable({
+    canvasId: v.id("canvases"),
+    from: v.id("nodes"),
+    to: v.id("nodes"),
+    label: v.optional(v.string()),
+    kind: edgeKind,
+    state: itemState,
+    dumpId: v.optional(v.id("dumps")),
+  })
+    .index("by_canvas", ["canvasId"])
+    .index("by_from", ["from", "to"])
+    .index("by_to", ["to"]),
+});
