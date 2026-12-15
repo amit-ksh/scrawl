@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Dump messy notes or talk it out, and Scrawl maps the ideas into grouped, connected cards that keep growing as you think.
 - **Live app:** https://scrawl-ten.vercel.app
-- **Repo:** none
+- **Repo:** private
 - **Frontend:** Vercel
 - **Convex deployment:** https://proficient-guineapig-395.convex.cloud
 - **Components:** @convex-dev/auth, @convex-dev/rate-limiter
