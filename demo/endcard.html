@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Scrawl</title>
+<style>
+  @font-face { font-family: "Instrument Serif"; src: url("../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "JetBrains Mono"; src: url("../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; }
+  @font-face { font-family: "Caveat"; src: url("../node_modules/@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2") format("woff2"); font-weight: 400 700; }
+  html, body { margin: 0; height: 100%; background: #0c0c0c; color: #f2f0ea; font-family: Inter, sans-serif; overflow: hidden; }
+  .wrap { position: absolute; inset: 0; display: grid; place-items: center; }
+  .rails::before, .rails::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: #1e1e21; }
+  .rails::before { left: 15.5%; } .rails::after { right: 15.5%; }
+  .bars { position: absolute; left: 0; right: 0; display: flex; gap: 6px; height: 110px; align-items: flex-end; padding: 0 0; }
+  .bars.top { top: 0; align-items: flex-start; } .bars.bottom { bottom: 0; }
+  .bars i { flex: 1; transform-origin: top; transform: scaleY(0); animation: grow .9s cubic-bezier(.22,1,.36,1) forwards; }
+  .bars.bottom i { transform-origin: bottom; }
+  @keyframes grow { to { transform: scaleY(1); } }
+  .center { text-align: center; }
+  .logo { display: inline-flex; align-items: center; gap: 18px; opacity: 0; animation: up .7s .35s cubic-bezier(.22,1,.36,1) forwards; }
+  .mark { width: 74px; height: 74px; background: #cbf55d; border-radius: 6px; display: grid; place-items: center; }
+  .word { font-family: "Instrument Serif", serif; font-size: 112px; letter-spacing: -0.02em; line-height: 1; }
+  .tag { margin-top: 26px; font-family: "Instrument Serif", serif; font-size: 64px; color: #cbf55d; opacity: 0; animation: up .7s .9s cubic-bezier(.22,1,.36,1) forwards; }
+  .hand { font-family: Caveat, cursive; font-size: 38px; color: #e8457c; margin-top: 8px; opacity: 0; animation: up .6s 1.5s forwards; transform: rotate(-2deg); }
+  .url { margin-top: 40px; font-family: "JetBrains Mono", monospace; font-size: 26px; color: #f2f0ea; opacity: 0; animation: up .6s 1.8s forwards; }
+  .stack { margin-top: 46px; display: flex; gap: 14px; justify-content: center; opacity: 0; animation: up .6s 2.3s forwards; }
+  .stack span { font-family: "JetBrains Mono", monospace; font-size: 17px; letter-spacing: .12em; text-transform: uppercase; color: #8f8d87; border: 1px solid #292929; padding: 10px 16px; border-radius: 2px; }
+  .stack span b { color: #cbf55d; font-weight: 500; margin-right: 8px; }
+  @keyframes up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="bars top" id="top"></div>
+<div class="bars bottom" id="bottom"></div>
+<div class="wrap rails">
+  <div class="center">
+    <div class="logo">
+      <svg width="84" height="84" viewBox="0 0 26 26"><rect width="26" height="26" rx="3" fill="#cbf55d"/><path d="M5 17c2.5-7 5 2.5 7.5-4.5S17 12 21 7" fill="none" stroke="#10120a" stroke-width="2.2" stroke-linecap="round"/><circle cx="5" cy="17" r="1.8" fill="#10120a"/><circle cx="21" cy="7" r="1.8" fill="#10120a"/></svg>
+      <div class="word">Scrawl</div>
+    </div>
+    <div class="tag">Start messy.</div>
+    <div class="hand">we'll make sense of it ↗</div>
+    <div class="url">scrawl-ten.vercel.app</div>
+    <div class="stack"><span><b>●</b>Convex</span><span>WorkOS</span><span>AssemblyAI</span><span>Sentry</span><span>Amazon Bedrock</span></div>
+  </div>
+</div>
+<script>
+  const colors = ["#cbf55d", "#7dd3fc", "#f59e8b", "#a78bfa", "#e8457c", "#2dd4bf", "#fbbf24"];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const id of ["top", "bottom"]) {
+    const el = document.getElementById(id);
+    for (let i = 0; i < 70; i++) {
+      const b = document.createElement("i");
+      const edge = Math.min(i, 69 - i) / 35;
+      b.style.height = (12 + rnd() * 98 * (1 - edge * 0.85)) + "px";
+      b.style.background = colors[Math.floor(rnd() * colors.length)];
+      b.style.opacity = 0.75;
+      b.style.animationDelay = (rnd() * 0.5) + "s";
+      el.appendChild(b);
+    }
+  }
+</script>
+</body>
+</html>

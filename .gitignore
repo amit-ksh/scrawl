@@ -34,3 +34,6 @@ dist-ssr
 
 .vercel
 .env*
+
+# Demo recordings (raw frames and renders)
+demo/out

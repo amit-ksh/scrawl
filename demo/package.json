@@ -1,0 +1,9 @@
+{
+  "name": "scrawl-demo",
+  "private": true,
+  "type": "module",
+  "description": "Records the Scrawl demo video and builds it with the ElevenLabs voiceover",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

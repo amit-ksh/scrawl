@@ -89,7 +89,8 @@ const Proposal = z.object({
       key: z.string().describe("New card key: N1, N2, ..."),
       text: z.string().describe("One short, specific statement, at most 12 words"),
       detail: z.string().optional().describe("Optional extra context, at most 25 words"),
-      kind: z.enum(KINDS),
+      // An unknown kind becomes "idea" instead of failing the whole map.
+      kind: z.enum(KINDS).catch("idea"),
       group: z.string().optional().describe("A new group key (NG#) or an existing group id (G#)"),
     }),
   ),
@@ -97,7 +98,8 @@ const Proposal = z.object({
     z.object({
       from: z.string().describe("Card key (N#) or existing card id (E#)"),
       to: z.string().describe("Card key (N#) or existing card id (E#)"),
-      kind: z.enum(LINK_KINDS),
+      // Models sometimes invent a link kind ("leads", "blocks"): keep the link as "relates".
+      kind: z.enum(LINK_KINDS).catch("relates"),
       label: z.string().optional().describe("At most 3 words"),
     }),
   ),

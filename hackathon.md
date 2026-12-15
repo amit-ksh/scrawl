@@ -100,3 +100,13 @@ and PNG export all worked. The recording is now a 55-second demo video on the
 landing page (`public/demo.mp4`, `src/components/SignIn.tsx`). Fixed two things
 found in the check: "pitch deck" requests now plan as slides, and HTML results
 get Full screen and `.html` buttons instead of Markdown ones.
+
+### 2026-12-16 - working tree
+New demo video: a scripted 2½-minute recording of the live app (Playwright with a
+drawn cursor, AI waits fast-forwarded), from a messy note to a map, a voice dump
+with echoes, What's missing?, views, a Create pitch deck and a share link, now on
+the landing page (`demo/record.mjs`, `demo/build.mjs`, `public/demo.mp4`). The
+ElevenLabs voiceover script is ready (`demo/script.json`, `demo/voiceover.py`).
+Fixed a map failure found while recording: an unknown card or link kind from the
+model now falls back to `idea` / `relates` instead of failing the dump
+(`convex/ai.ts`).

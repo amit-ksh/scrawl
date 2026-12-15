@@ -8,7 +8,7 @@ you've edited is never touched again.
 
 Built for [Build Break](https://buildbreak.sh) on Convex.
 
-**Demo:** a 55-second recording of the live app, [`public/demo.mp4`](public/demo.mp4), also shown on the landing page at https://scrawl-ten.vercel.app.
+**Demo:** a 2½-minute recording of the live app (made by the scripts in [`demo/`](demo/DEMO.md)), [`public/demo.mp4`](public/demo.mp4), also shown on the landing page at https://scrawl-ten.vercel.app.
 
 ## Features
 

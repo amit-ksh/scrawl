@@ -1,0 +1,57 @@
+{
+  "voice": { "id": "cjVigY5qzO86Huf0OWal", "name": "Eric - Smooth, Trustworthy" },
+  "model": "eleven_multilingual_v2",
+  "settings": { "stability": 0.5, "similarity_boost": 0.8, "style": 0.15, "use_speaker_boost": true, "speed": 1.0 },
+  "scenes": [
+    {
+      "id": "01-hook",
+      "screen": "Landing page: rainbow bars grow, headline writes on. Slow push-in.",
+      "vo": "Every project starts as a mess. Half-thoughts in a notes app, a voice memo on the walk home, a photo of a whiteboard."
+    },
+    {
+      "id": "02-dump",
+      "screen": "Sign in, create canvas 'Coffee subscription launch'. Paste the messy dump into the Inbox, press Map it. Status goes queued, then mapping.",
+      "vo": "Scrawl is where that mess goes. Here are my raw notes for a coffee subscription launch, typos and all. I paste them in, and hit Map it."
+    },
+    {
+      "id": "03-map",
+      "screen": "Dashed 'suggested' cards spring in, grouped into themed zones, with labelled arrows. Zoom in on one arrow label.",
+      "vo": "A few seconds later, it's a map. Ideas, questions, tasks, risks and facts become cards, grouped by theme, with arrows that say how they connect. Everything is dashed, because the AI only suggests."
+    },
+    {
+      "id": "04-review",
+      "screen": "Keep two cards with the check mark, discard one, then Accept all. Press Tidy. Double-click a card and edit its text.",
+      "vo": "I keep what's right, throw out what isn't, and Tidy lays it all out. Any card I edit or move is locked. The AI never touches it again."
+    },
+    {
+      "id": "05-grow",
+      "screen": "Press Talk it out, speak a second thought (pricing and a supplier risk). It transcribes, maps, and new cards link into existing ones. Inbox shows 'echoes in your other canvases'.",
+      "vo": "Then I just keep thinking out loud. My voice note is transcribed by AssemblyAI, and instead of starting over, the new cards link straight into the map that's already here. Scrawl even finds echoes of this idea in my other canvases."
+    },
+    {
+      "id": "06-missing",
+      "screen": "Press What's missing? New suggested question, risk and next-step cards appear.",
+      "vo": "When I'm stuck, What's missing reviews the whole map, and suggests the questions, risks and next steps I skipped."
+    },
+    {
+      "id": "07-views",
+      "screen": "Switch Map to Board, then Outline.",
+      "vo": "The same map also works as a board, or as an outline."
+    },
+    {
+      "id": "08-create",
+      "screen": "Open Create, type 'an investor pitch deck', press Create it. Text streams in live. Open the HTML slides full screen and click through two slides.",
+      "vo": "And when it's time to make something real, I ask Create. An investor pitch deck, built from every card on the canvas, written live, and running right here as actual slides. It can just as easily write a PRD, a resume, a landing page, or a small tool."
+    },
+    {
+      "id": "09-share",
+      "screen": "Share, create link, open it in a private window: read-only viewer. Export menu: PNG and Markdown.",
+      "vo": "Share a read-only link that anyone can open, or export the whole map as an image or Markdown."
+    },
+    {
+      "id": "10-close",
+      "screen": "End card: Scrawl logo, 'Start messy.', live URL, partner logos: Convex, WorkOS, AssemblyAI, Sentry.",
+      "vo": "Scrawl runs on Convex: live queries, vector search, scheduled AI jobs and file storage. With WorkOS for sign-in, AssemblyAI for voice, and Sentry watching it all. Start messy. Scrawl will make sense of it."
+    }
+  ]
+}

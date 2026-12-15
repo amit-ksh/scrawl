@@ -68,17 +68,17 @@ export function SignIn() {
             <div>
               <p className="label-mono text-lime">See it work</p>
               <h2 id="demo-title" className="mt-2 font-display text-4xl text-chalk">
-                One messy note, one minute, a map you can build on.
+                One messy note, two minutes, a map you can build on.
               </h2>
             </div>
             <p className="max-w-sm text-sm leading-relaxed text-muted">
-              Recorded on the live app: a ramble becomes a grouped map, then Board and Outline views, a slide deck
-              from Create, and a read-only share link.
+              Recorded on the live app: a messy note and a voice memo become one grouped map, What's missing? fills
+              the gaps, then Board and Outline views, a pitch deck from Create, and a read-only share link.
             </p>
           </div>
           <div className="overflow-hidden rounded-md border border-line bg-surface shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
             <video
-              className="block aspect-[1536/640] w-full"
+              className="block aspect-video w-full"
               src="/demo.mp4"
               poster="/demo-poster.jpg"
               controls
