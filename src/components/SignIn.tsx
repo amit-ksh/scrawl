@@ -60,6 +60,39 @@ export function SignIn() {
           </FadeUp>
         </div>
       </section>
+
+      {/* Demo video, recorded on the live app */}
+      <section className="relative mx-auto max-w-6xl px-10 pb-28" aria-labelledby="demo-title">
+        <FadeUp>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="label-mono text-lime">See it work</p>
+              <h2 id="demo-title" className="mt-2 font-display text-4xl text-chalk">
+                One messy note, one minute, a map you can build on.
+              </h2>
+            </div>
+            <p className="max-w-sm text-sm leading-relaxed text-muted">
+              Recorded on the live app: a ramble becomes a grouped map, then Board and Outline views, a slide deck
+              from Create, and a read-only share link.
+            </p>
+          </div>
+          <div className="overflow-hidden rounded-md border border-line bg-surface shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)]">
+            <video
+              className="block aspect-[1536/640] w-full"
+              src="/demo.mp4"
+              poster="/demo-poster.jpg"
+              controls
+              muted
+              loop
+              autoPlay
+              playsInline
+              preload="metadata"
+            >
+              Your browser can't play this video. <a href="/demo.mp4">Download the demo (MP4)</a>.
+            </video>
+          </div>
+        </FadeUp>
+      </section>
     </div>
   );
 }

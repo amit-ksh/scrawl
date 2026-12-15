@@ -8,6 +8,8 @@ you've edited is never touched again.
 
 Built for [Build Break](https://buildbreak.sh) on Convex.
 
+**Demo:** a 55-second recording of the live app, [`public/demo.mp4`](public/demo.mp4), also shown on the landing page at https://scrawl-ten.vercel.app.
+
 ## Features
 
 - **Inbox:** type or paste a dump, paste a link to map a web page, or record one with **Talk it out**. Each dump shows its live status: queued, mapping, mapped or failed (with Retry).

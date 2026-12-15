@@ -365,7 +365,7 @@ export const processDump = internalAction({
 
 const PLAN_INSTRUCTIONS = `You plan what to make from someone's thinking canvas, based on their request.
 Decide the output kind:
-- "html" when they ask for anything visual or interactive: an HTML page, website, landing page, presentation, slide deck, dashboard, visual report, poster, portfolio page, timeline, animation, prototype, micro-app, tool or game.
+- "html" when they ask for anything visual or interactive: an HTML page, website, landing page, presentation, slides, slide deck, pitch deck, deck, keynote, dashboard, visual report, poster, portfolio page, timeline, animation, prototype, micro-app, tool or game.
 - "markdown" for written documents: report, doc, PRD, README, resume / CV, brief, spec, blog post, email, outline, notes, checklist.
 Then write a specific brief for the writer: who it is for, the structure section by section (or slide by slide), the tone, and, for html, a visual direction that fits THIS content (layout, colour palette, typography, motion), never a generic template.`;
 

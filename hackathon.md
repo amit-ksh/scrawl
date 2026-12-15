@@ -13,7 +13,7 @@
 - **Auth:** WorkOS
 - **AI models:** openai.gpt-oss-120b-1:0 (Bedrock, maps and plans), zai.glm-4.7-flash (Bedrock, Create writing), us.amazon.nova-2-lite-v1:0 (Bedrock, reading images and PDFs), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
 - **Started:** 2026-12-15T03:22:37Z
-- **Last updated:** 2026-12-15T13:34:53Z
+- **Last updated:** 2026-12-15T13:56:50Z
 
 ## Partner evidence
 
@@ -91,3 +91,12 @@ the web page through a fetcher that only reads public addresses
 (`convex/lib/webpage.ts`), and each dump now shows echoes: related cards in the
 owner's other canvases, found with Convex vector search. Create streams its text
 into the panel as it's written.
+
+### 2026-12-15 - working tree
+Checked the live app in a real signed-in browser: a text dump became a 10-card
+map in 3 groups, Accept all, Tidy, Board and Outline views, Create with live
+writing (a document and an HTML slide deck), a share link opened as a viewer,
+and PNG export all worked. The recording is now a 55-second demo video on the
+landing page (`public/demo.mp4`, `src/components/SignIn.tsx`). Fixed two things
+found in the check: "pitch deck" requests now plan as slides, and HTML results
+get Full screen and `.html` buttons instead of Markdown ones.

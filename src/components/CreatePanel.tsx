@@ -234,23 +234,30 @@ function DocumentView({
         </span>
         {!busy && creation.content && (
           <div className="flex gap-1">
+            {isHtml && (
+              <Button size="sm" variant="ghost" onClick={() => setExpanded(true)}>
+                Full screen
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
               onClick={() =>
                 void navigator.clipboard
                   .writeText(creation.content)
-                  .then(() => toast("Copied as Markdown"))
+                  .then(() => toast(isHtml ? "Copied the HTML" : "Copied as Markdown"))
               }
             >
               Copy
             </Button>
             <Button size="sm" variant="ghost" onClick={download}>
-              .md
+              {isHtml ? ".html" : ".md"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={print}>
-              Print / PDF
-            </Button>
+            {!isHtml && (
+              <Button size="sm" variant="ghost" onClick={print}>
+                Print / PDF
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
