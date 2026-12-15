@@ -3,11 +3,14 @@ import { convexQuery } from "@convex-dev/react-query";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../../convex/_generated/api";
 import { Button } from "../ui/Button";
+import { useState } from "react";
+import { signOutCompletely } from "../lib/signOut";
 
 export function UserMenu() {
   const { data: me } = useQuery(convexQuery(api.users.me, {}));
   const { signOut } = useAuth();
   const queryClient = useQueryClient();
+  const [leaving, setLeaving] = useState(false);
   return (
     <div className="flex items-center gap-3 text-sm">
       {me?.name && (
@@ -21,12 +24,14 @@ export function UserMenu() {
       <Button
         variant="ghost"
         size="sm"
+        disabled={leaving}
         onClick={() => {
+          setLeaving(true);
           queryClient.clear();
-          signOut({ returnTo: window.location.origin });
+          void signOutCompletely(signOut);
         }}
       >
-        Sign out
+        {leaving ? "Signing out…" : "Sign out"}
       </Button>
     </div>
   );
