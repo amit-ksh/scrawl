@@ -21,6 +21,16 @@ export const edgeKind = v.union(
 /** AI output starts as "suggested" (ghost); the user accepts it. */
 export const itemState = v.union(v.literal("suggested"), v.literal("accepted"));
 
+export const creationFormat = v.union(
+  v.literal("prd"),
+  v.literal("resume"),
+  v.literal("readme"),
+  v.literal("pitch"),
+  v.literal("blog"),
+  v.literal("brief"),
+  v.literal("custom"),
+);
+
 export default defineSchema({
   /** One row per WorkOS user (created by users.ensure). Fields are optional for older rows. */
   users: defineTable({
@@ -37,10 +47,11 @@ export default defineSchema({
 
   dumps: defineTable({
     canvasId: v.id("canvases"),
-    /** text: typed or pasted; voice: recorded then transcribed; gaps: "what's missing?" on the map. */
-    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps")),
+    /** text: typed or pasted; voice: recorded then transcribed; image / pdf: uploaded files read by the model; gaps: "what's missing?". */
+    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
     text: v.string(),
     storageId: v.optional(v.id("_storage")),
+    fileName: v.optional(v.string()),
     /** What the AI added, for the inbox list. */
     result: v.optional(v.object({ cards: v.number(), links: v.number() })),
     status: v.union(
@@ -81,6 +92,17 @@ export default defineSchema({
       dimensions: EMBEDDING_DIMENSIONS,
       filterFields: ["canvasId"],
     }),
+
+  /** Documents written from a canvas: PRDs, resumes, READMEs, pitches... */
+  creations: defineTable({
+    canvasId: v.id("canvases"),
+    format: creationFormat,
+    instructions: v.optional(v.string()),
+    title: v.string(),
+    content: v.string(),
+    status: v.union(v.literal("queued"), v.literal("writing"), v.literal("done"), v.literal("failed")),
+    error: v.optional(v.string()),
+  }).index("by_canvas", ["canvasId"]),
 
   edges: defineTable({
     canvasId: v.id("canvases"),

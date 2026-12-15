@@ -11,6 +11,7 @@
 import type * as ai from "../ai.js";
 import type * as board from "../board.js";
 import type * as canvases from "../canvases.js";
+import type * as creations from "../creations.js";
 import type * as dumps from "../dumps.js";
 import type * as edges from "../edges.js";
 import type * as lib_access from "../lib/access.js";
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   board: typeof board;
   canvases: typeof canvases;
+  creations: typeof creations;
   dumps: typeof dumps;
   edges: typeof edges;
   "lib/access": typeof lib_access;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,6 +9,10 @@ import { spring } from "../lib/motion";
 import { Button } from "../ui/Button";
 import { Handwriting } from "../ui/Handwriting";
 import { VoiceButton } from "./VoiceButton";
+import { ACCEPT, checkFile, uploadTo } from "../lib/upload";
+import { toast } from "../lib/toast";
+
+const KIND_LABEL: Record<string, string> = { text: "Text", voice: "Voice", gaps: "Review", image: "Image", pdf: "PDF" };
 
 const STATUS: Record<string, { label: string; className: string }> = {
   queued: { label: "Queued", className: "text-muted" },
@@ -25,6 +29,32 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
   const retry = useConvexMutationQuery(api.dumps.retry);
   const remove = useConvexMutationQuery(api.dumps.remove);
   const [text, setText] = useState("");
+  const generateUploadUrl = useConvexMutationQuery(api.dumps.generateUploadUrl);
+  const addFile = useConvexMutationQuery(api.dumps.addFile);
+  const [uploading, setUploading] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  /** Uploads each file to Convex storage, then queues it as an image or PDF dump. */
+  const addFiles = async (files: File[]) => {
+    for (const file of files.slice(0, 5)) {
+      const problem = checkFile(file);
+      if (problem) {
+        toast(`${file.name || "That file"}: ${problem}`, "error");
+        continue;
+      }
+      setUploading((n) => n + 1);
+      try {
+        const url = await generateUploadUrl.mutateAsync({ canvasId });
+        const storageId = await uploadTo(url, file);
+        await addFile.mutateAsync({ canvasId, storageId, fileName: file.name || "pasted image" });
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith("Upload failed")) toast("Couldn't upload that file.", "error");
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+  };
 
   const submit = () => {
     if (text.trim() && !addText.isPending) addText.mutate({ canvasId, text });
@@ -32,7 +62,21 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
 
   return (
     <motion.aside
-      className="z-20 flex shrink-0 flex-col overflow-hidden border-r border-line bg-night"
+      className={`z-20 flex shrink-0 flex-col overflow-hidden border-r bg-night transition-colors ${
+        dragOver ? "border-lime bg-lime/5" : "border-line"
+      }`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        void addFiles([...e.dataTransfer.files]);
+      }}
       initial={{ width: 0, opacity: 0 }}
       animate={{ width: 340, opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
@@ -53,6 +97,13 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
             value={text}
             maxLength={6000}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files];
+              if (files.length) {
+                e.preventDefault();
+                void addFiles(files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
@@ -67,8 +118,30 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
             {addText.isPending ? "Sending…" : "Map it"}
           </Button>
           <VoiceButton canvasId={canvasId} />
+          <button
+            type="button"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xs border border-line px-3 text-sm text-muted transition-colors hover:border-muted hover:text-chalk disabled:opacity-50"
+            onClick={() => fileInput.current?.click()}
+            disabled={uploading > 0}
+            aria-label="Add an image or PDF"
+          >
+            {uploading > 0 ? "Uploading…" : "+ File"}
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={ACCEPT}
+            multiple
+            hidden
+            onChange={(e) => {
+              void addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
         </div>
-        <p className="mt-2 font-mono text-[10.5px] text-faint">Ctrl/⌘ + Enter to map · messy is fine</p>
+        <p className="mt-2 font-mono text-[10.5px] text-faint">
+          Ctrl/⌘ + Enter to map · drop or paste images and PDFs
+        </p>
       </div>
 
       <div className="mt-5 flex w-[340px] items-center justify-between border-t border-line px-4 pt-4">
@@ -104,7 +177,7 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
                 >
                   <div className="flex items-center justify-between">
                     <span className="label-mono text-faint">
-                      {d.kind === "voice" ? "Voice" : d.kind === "gaps" ? "Review" : "Text"} ·{" "}
+                      {KIND_LABEL[d.kind]} ·{" "}
                       {new Date(d._creationTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                     <span className={`label-mono flex items-center gap-1.5 ${s.className}`}>
@@ -119,8 +192,19 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
                       {d.result && ` · ${d.result.cards} cards`}
                     </span>
                   </div>
+                  {d.fileUrl && (
+                    <img src={d.fileUrl} alt={d.fileName ?? "Uploaded image"} className="mt-2 max-h-28 w-full rounded-xs object-cover" />
+                  )}
+                  {d.kind === "pdf" && d.fileName && (
+                    <p className="mt-2 truncate font-mono text-[11px] text-sky">📄 {d.fileName}</p>
+                  )}
                   <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-chalk/80">
-                    {d.text || (d.kind === "voice" ? (d.status === "failed" ? "Voice recording" : "Transcribing your recording…") : "")}
+                    {d.text ||
+                      (d.kind === "voice"
+                        ? d.status === "failed" ? "Voice recording" : "Transcribing your recording…"
+                        : d.kind === "image" || d.kind === "pdf"
+                          ? d.status === "failed" ? "" : "Reading the file…"
+                          : "")}
                   </p>
                   {d.status === "failed" && (
                     <div className="mt-2 flex items-start justify-between gap-2">

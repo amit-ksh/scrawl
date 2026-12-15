@@ -78,7 +78,7 @@ export const purge = internalMutation({
   returns: v.null(),
   handler: async (ctx, { canvasId }) => {
     let left = PURGE_BATCH;
-    for (const table of ["edges", "nodes", "groups", "dumps"] as const) {
+    for (const table of ["edges", "nodes", "groups", "dumps", "creations"] as const) {
       const docs = await ctx.db
         .query(table)
         .withIndex("by_canvas", (q) => q.eq("canvasId", canvasId))

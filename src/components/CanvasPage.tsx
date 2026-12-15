@@ -27,6 +27,7 @@ import { toast } from "../lib/toast";
 import { CardNode, type CardNodeType } from "./CardNode";
 import { GroupZones } from "./GroupZones";
 import { Inbox } from "./Inbox";
+import { CreatePanel } from "./CreatePanel";
 import { Logo } from "./Logo";
 import { UserMenu } from "./UserMenu";
 
@@ -112,6 +113,7 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
   const decideEdge = useConvexMutationQuery(api.suggestions.decideEdge);
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [inboxOpen, setInboxOpen] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
   const [tidying, setTidying] = useState(false);
 
   // Local copy of the nodes so drags and selection feel instant; the server copy wins otherwise.
@@ -284,7 +286,17 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
         })),
       });
       setTimeout(
-        () => void fitView({ padding: { top: "90px", right: "40px", bottom: "40px", left: "40px" }, maxZoom: 1, duration: 600 }),
+        () =>
+          void fitView({
+            padding: {
+              top: "90px",
+              right: "40px",
+              bottom: "40px",
+              left: "40px",
+            },
+            maxZoom: 1,
+            duration: 600,
+          }),
         50,
       );
     } catch {
@@ -392,6 +404,9 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
           >
             {tidying ? "Tidying…" : "Tidy"}
           </Button>
+          <Button size="sm" onClick={() => setCreateOpen((o) => !o)}>
+            {createOpen ? "Close Create" : "✦ Create"}
+          </Button>
         </div>
 
         {/* Suggestions bar */}
@@ -456,6 +471,14 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
           )}
         </AnimatePresence>
       </div>
+      <AnimatePresence initial={false}>
+        {createOpen && (
+          <CreatePanel
+            canvasId={canvasId}
+            onClose={() => setCreateOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

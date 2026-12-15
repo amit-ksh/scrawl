@@ -19,9 +19,10 @@ export const start = internalMutation({
     v.null(),
     v.object({
       canvasId: v.id("canvases"),
-      kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps")),
+      kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
       text: v.string(),
       storageId: v.optional(v.id("_storage")),
+      fileName: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, { dumpId }) => {
@@ -32,7 +33,7 @@ export const start = internalMutation({
     await ctx.db.patch("dumps", dumpId, { status: "processing" });
     // If the action dies (crash, deploy, timeout) the dump must not stay "processing" forever.
     await ctx.scheduler.runAfter(WATCHDOG_MS, internal.pipeline.watchdog, { dumpId });
-    return { canvasId: dump.canvasId, kind: dump.kind, text: dump.text, storageId: dump.storageId };
+    return { canvasId: dump.canvasId, kind: dump.kind, text: dump.text, storageId: dump.storageId, fileName: dump.fileName };
   },
 });
 

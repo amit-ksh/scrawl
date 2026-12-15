@@ -145,6 +145,38 @@ async function propose(instructions: string, prompt: string): Promise<Proposal> 
   }
 }
 
+const READ_FILE_INSTRUCTIONS = `You read a file someone dropped onto their thinking canvas and turn it into plain notes.
+- For an image (design, screenshot, whiteboard, sketch, photo of notes): say what it shows, then list the ideas, decisions, questions, problems and opinions it contains. For a design, note its layout, components, visual style and anything that looks unfinished or inconsistent.
+- For a document (brief, notes, CV, spec, article): list its key points, claims, decisions, open questions and next steps.
+- Write short lines in plain language, one thought per line, at most 40 lines. Don't invent content that isn't there.
+Return only the notes.`;
+
+/** Reads an uploaded image or PDF into plain notes, which then go through the normal pipeline. */
+async function readFile(ctx: ActionCtx, storageId: Id<"_storage">, kind: "image" | "pdf", fileName?: string) {
+  const blob = await ctx.storage.get(storageId);
+  if (blob === null) throw new Error("Upload not found");
+  const data = new Uint8Array(await blob.arrayBuffer());
+  const mediaType = kind === "pdf" ? "application/pdf" : blob.type || "image/png";
+  const { text } = await generateText({
+    model: bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL),
+    instructions: READ_FILE_INSTRUCTIONS,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `File${fileName ? ` "${fileName}"` : ""} (${kind}):` },
+          { type: "file", data, mediaType, ...(kind === "pdf" ? { filename: fileName ?? "document.pdf" } : {}) },
+        ],
+      },
+    ],
+    maxOutputTokens: 2000,
+    abortSignal: AbortSignal.timeout(90_000),
+  });
+  const notes = text.trim();
+  if (!notes) throw new Error("Couldn't read anything from that file.");
+  return notes.slice(0, 6000);
+}
+
 async function transcribe(ctx: ActionCtx, storageId: Id<"_storage">): Promise<string> {
   const apiKey = env.ASSEMBLYAI_API_KEY;
   if (!apiKey) throw new Error("Voice isn't set up yet: ASSEMBLYAI_API_KEY is missing on the deployment.");
@@ -188,6 +220,10 @@ export const processDump = internalAction({
       if (job.kind === "voice") {
         if (!job.storageId) throw new Error("Recording missing");
         text = await transcribe(ctx, job.storageId);
+        await ctx.runMutation(internal.pipeline.setText, { dumpId, text });
+      } else if (job.kind === "image" || job.kind === "pdf") {
+        if (!job.storageId) throw new Error("Upload missing");
+        text = await readFile(ctx, job.storageId, job.kind, job.fileName);
         await ctx.runMutation(internal.pipeline.setText, { dumpId, text });
       }
 
@@ -244,7 +280,7 @@ export const processDump = internalAction({
       const prompt =
         job.kind === "gaps"
           ? `Existing groups:\n${existingGroups}\n\nExisting cards:\n${existingCards}\n\nExisting links:\n${existingLinks || "(none)"}\n\nWhat is missing from this map?`
-          : `Existing groups:\n${existingGroups}\n\nExisting cards:\n${existingCards}\n\nNew input${job.kind === "voice" ? " (a voice transcript)" : ""}:\n"""\n${text}\n"""`;
+          : `Existing groups:\n${existingGroups}\n\nExisting cards:\n${existingCards}\n\nNew input${job.kind === "voice" ? " (a voice transcript)" : job.kind === "image" ? " (notes read from an uploaded image)" : job.kind === "pdf" ? " (notes read from an uploaded PDF)" : ""}:\n"""\n${text}\n"""`;
 
       const proposal = await propose(job.kind === "gaps" ? GAPS_INSTRUCTIONS : MAP_INSTRUCTIONS, prompt);
 
@@ -284,3 +320,81 @@ export const processDump = internalAction({
   },
 });
 
+
+const FORMAT_GUIDE: Record<string, string> = {
+  prd: "a product requirements document: problem, goals and non-goals, users, requirements (must / should / later), risks and open questions, milestones",
+  resume: "a one-page resume in Markdown: name line and contact placeholders, a 2-line summary, experience with impact bullets that use numbers where the notes have them, projects, skills. Never invent employers, dates or numbers; mark gaps as [add ...]. Leave out worries, risks and open questions entirely",
+  readme: "a project README: one-line description, why it exists, features, how it works, getting started placeholders, roadmap from the open tasks and questions",
+  pitch: "a short pitch: hook, problem, solution, why now, how it works, traction or proof if any, the ask. Punchy, under 450 words",
+  blog: "a blog post with a strong title, an opening that states the idea, 3 to 5 sections with headers, and a closing takeaway. Conversational, first person",
+  brief: "a project brief / documentation page: context, objectives, scope, key decisions with reasons, risks, next steps and owners as placeholders",
+  custom: "the document the user describes in the instructions",
+};
+
+const WRITER_INSTRUCTIONS = `You write polished documents from someone's thinking canvas: their cards (ideas, questions, tasks, risks, facts), the groups and links between them, and notes read from their text, voice, image and PDF dumps.
+- Use only what the canvas and notes say. Where something essential is missing, write a clear placeholder like [add metric] instead of inventing it.
+- Turn open questions and risks into an explicit section when the format allows (never in a resume).
+- Write in Markdown with headings, short paragraphs and bullet lists. Start with a single "# " title line.
+- No preamble, no closing remarks about the document itself.`;
+
+/** Writes a document from the canvas into the creations table. */
+export const writeCreation = internalAction({
+  args: { creationId: v.id("creations") },
+  returns: v.null(),
+  handler: async (ctx, { creationId }) => {
+    initSentry();
+    const src = await ctx.runQuery(internal.creations.source, { creationId });
+    if (src === null) return null;
+    let content = "";
+    try {
+      const groupTitle = new Map(src.groups.map((g) => [g._id, g.title]));
+      const handle = new Map(src.nodes.map((n, i) => [n._id, `C${i + 1}`]));
+      const cards = src.nodes
+        .map((n) => `${handle.get(n._id)} [${n.kind}${n.groupId ? ` · ${groupTitle.get(n.groupId) ?? ""}` : ""}] ${n.text}${n.detail ? ` — ${n.detail}` : ""}`)
+        .join("\n");
+      const links = src.edges
+        .filter((e) => handle.has(e.from) && handle.has(e.to))
+        .map((e) => `${handle.get(e.from)} -${e.label ?? e.kind}-> ${handle.get(e.to)}`)
+        .join("\n");
+      const notes = src.notes
+        .map((d) => `[${d.kind}${d.fileName ? `: ${d.fileName}` : ""}]\n${d.text}`)
+        .join("\n\n");
+      const prompt = `Canvas: "${src.canvasTitle}"
+
+Cards:
+${cards}
+
+Links:
+${links || "(none)"}
+
+Notes from dumps:
+${notes || "(none)"}
+
+Write ${FORMAT_GUIDE[src.format]}.${src.instructions ? `\n\nThe user's instructions: ${src.instructions}` : ""}`;
+
+      // One call: the IAM policy allows InvokeModel only (no response streaming).
+      await ctx.runMutation(internal.creations.progress, { creationId, content: "", status: "writing" });
+      const { text } = await generateText({
+        model: bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL),
+        instructions: WRITER_INSTRUCTIONS,
+        prompt,
+        maxOutputTokens: 4000,
+        abortSignal: AbortSignal.timeout(120_000),
+      });
+      content = text.trim();
+      if (!content) throw new Error("The model returned an empty document.");
+      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim().slice(0, 80);
+      await ctx.runMutation(internal.creations.progress, { creationId, content, status: "done", title });
+    } catch (err) {
+      console.error("creation failed", creationId, err);
+      await reportFailure(err, creationId, `create:${src.format}`);
+      await ctx.runMutation(internal.creations.progress, {
+        creationId,
+        content,
+        status: "failed",
+        error: friendly(err),
+      });
+    }
+    return null;
+  },
+});

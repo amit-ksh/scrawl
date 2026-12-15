@@ -2,16 +2,18 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireCanvas } from "./lib/access";
-import { MAX_AUDIO_BYTES, MAX_DUMP_CHARS, rateLimiter } from "./lib/limits";
+import { IMAGE_TYPES, MAX_AUDIO_BYTES, MAX_DUMP_CHARS, MAX_IMAGE_BYTES, MAX_PDF_BYTES, rateLimiter } from "./lib/limits";
 
 const dumpView = v.object({
   _id: v.id("dumps"),
   _creationTime: v.number(),
-  kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps")),
+  kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
   text: v.string(),
   status: v.union(v.literal("queued"), v.literal("processing"), v.literal("done"), v.literal("failed")),
   error: v.optional(v.string()),
   result: v.optional(v.object({ cards: v.number(), links: v.number() })),
+  fileName: v.optional(v.string()),
+  fileUrl: v.optional(v.string()),
 });
 
 /** The canvas inbox, newest first. */
@@ -25,9 +27,13 @@ export const list = query({
       .withIndex("by_canvas", (q) => q.eq("canvasId", canvasId))
       .order("desc")
       .take(40);
-    return dumps.map(({ _id, _creationTime, kind, text, status, error, result }) => ({
-      _id, _creationTime, kind, text, status, error, result,
-    }));
+    return await Promise.all(
+      dumps.map(async ({ _id, _creationTime, kind, text, status, error, result, fileName, storageId }) => ({
+        _id, _creationTime, kind, text, status, error, result, fileName,
+        // Thumbnails for image dumps.
+        fileUrl: kind === "image" && storageId ? ((await ctx.storage.getUrl(storageId)) ?? undefined) : undefined,
+      })),
+    );
   },
 });
 
@@ -99,6 +105,39 @@ export const addVoice = mutation({
       kind: "voice",
       text: "",
       storageId,
+      status: "queued",
+    });
+    await ctx.scheduler.runAfter(0, internal.ai.processDump, { dumpId });
+    return dumpId;
+  },
+});
+
+/** An uploaded image (design, screenshot, whiteboard) or PDF (brief, notes, CV) to map. */
+export const addFile = mutation({
+  args: { canvasId: v.id("canvases"), storageId: v.id("_storage"), fileName: v.string() },
+  returns: v.id("dumps"),
+  handler: async (ctx, { canvasId, storageId, fileName }) => {
+    const canvas = await requireCanvas(ctx, canvasId);
+    const file = await ctx.db.system.get("_storage", storageId);
+    if (file === null) throw new ConvexError("Upload not found");
+    const type = file.contentType ?? "";
+    const kind = IMAGE_TYPES.includes(type) ? "image" : type === "application/pdf" ? "pdf" : null;
+    const max = kind === "image" ? MAX_IMAGE_BYTES : MAX_PDF_BYTES;
+    if (kind === null || file.size > max) {
+      await ctx.storage.delete(storageId);
+      throw new ConvexError(
+        kind === null
+          ? "Upload a PNG, JPEG, WebP or GIF image, or a PDF."
+          : `That file is too large. Keep ${kind === "image" ? "images under 3.75 MB" : "PDFs under 4 MB"}.`,
+      );
+    }
+    await limitDump(ctx, canvas.ownerId);
+    const dumpId = await ctx.db.insert("dumps", {
+      canvasId,
+      kind,
+      text: "",
+      storageId,
+      fileName: fileName.trim().slice(0, 120) || undefined,
       status: "queued",
     });
     await ctx.scheduler.runAfter(0, internal.ai.processDump, { dumpId });
