@@ -40,7 +40,13 @@ async function reportFailure(err: unknown, dumpId: string, kind: string) {
   await Sentry.flush(2000);
 }
 
-const DEFAULT_MODEL = "us.amazon.nova-2-lite-v1:0";
+// Models, picked on price and a benchmark of Scrawl's own tasks (2026-12-15):
+// - map: gpt-oss-120b reasons well and follows the map rules ($0.15 / $0.60 per million tokens).
+// - writer: GLM 4.7 Flash builds the most polished pages and decks, and is cheapest ($0.07 / $0.40).
+// - vision: neither reads images, so Nova 2 Lite reads uploaded images and PDFs into notes.
+const MAP_MODEL = () => env.BEDROCK_MAP_MODEL_ID ?? "openai.gpt-oss-120b-1:0";
+const WRITER_MODEL = () => env.BEDROCK_WRITER_MODEL_ID ?? "zai.glm-4.7-flash";
+const VISION_MODEL = () => env.BEDROCK_VISION_MODEL_ID ?? "us.amazon.nova-2-lite-v1:0";
 const DEFAULT_EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0";
 
 function bedrock() {
@@ -128,7 +134,7 @@ function extractJson(text: string): unknown {
 }
 
 async function propose(instructions: string, prompt: string): Promise<Proposal> {
-  const model = bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL);
+  const model = bedrock()(MAP_MODEL());
   try {
     const { output } = await generateText({
       model,
@@ -158,7 +164,7 @@ async function readFile(ctx: ActionCtx, storageId: Id<"_storage">, kind: "image"
   const data = new Uint8Array(await blob.arrayBuffer());
   const mediaType = kind === "pdf" ? "application/pdf" : blob.type || "image/png";
   const { text } = await generateText({
-    model: bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL),
+    model: bedrock()(VISION_MODEL()),
     instructions: READ_FILE_INSTRUCTIONS,
     messages: [
       {
@@ -390,13 +396,11 @@ Notes from dumps:
 ${notes || "(none)"}`;
 
       await ctx.runMutation(internal.creations.progress, { creationId, content: "", status: "writing" });
-      const model = bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL);
-
       // 1. Plan: what kind of output, and a specific brief.
       let plan: z.infer<typeof Plan>;
       try {
         const { output } = await generateText({
-          model,
+          model: bedrock()(MAP_MODEL()),
           output: Output.object({ schema: Plan }),
           instructions: PLAN_INSTRUCTIONS,
           prompt: `${material}\n\nThe user's request: ${src.request}`,
@@ -418,7 +422,7 @@ ${notes || "(none)"}`;
 
       // 2. Write it. One call: the IAM policy allows InvokeModel only (no response streaming).
       const { text } = await generateText({
-        model,
+        model: bedrock()(WRITER_MODEL()),
         instructions: plan.kind === "html" ? HTML_WRITER : MARKDOWN_WRITER,
         prompt: `${material}\n\nThe user's request: ${src.request}\n\nBrief:\n${plan.brief}`,
         maxOutputTokens: plan.kind === "html" ? 14000 : 5000,

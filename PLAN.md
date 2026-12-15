@@ -132,13 +132,16 @@ actions:
   variables, never in code.
 - Text generation: the AI SDK (`ai`) with `@ai-sdk/amazon-bedrock`, the same
   setup as the `actionbox` project: `generateText` + `Output.object({ schema })`,
-  credentials from `fromNodeProviderChain()`. Model id from `BEDROCK_MODEL_ID`.
-  - **Now (2026-12-15):** `us.amazon.nova-2-lite-v1:0`. The AWS account can't use
-    Claude on Bedrock yet: Haiku 5.5 / Sonnet 5.5 return "not available for this
-    account", and Haiku 4.5 needs the Anthropic use-case form.
-  - **Target:** `us.anthropic.claude-haiku-5-5` (about $0.10–0.11 / $0.50–0.55
-    per million tokens, roughly $0.001 a dump) once AWS enables it. It's a
-    one-variable switch.
+  credentials from `fromNodeProviderChain()`.
+  - **Models (2026-12-15), picked from a benchmark of Scrawl's own tasks.** Claude
+    isn't used: it needs access this account doesn't have.
+    - Maps, "What's missing?" and Create plans: `openai.gpt-oss-120b-1:0`, a
+      reasoning model ($0.15 / $0.60 per million tokens, about $0.001 a dump).
+      Set by `BEDROCK_MAP_MODEL_ID`.
+    - Create writing: `zai.glm-4.7-flash` ($0.07 / $0.40), which made the most
+      polished pages and decks in the test. Set by `BEDROCK_WRITER_MODEL_ID`.
+    - Reading images and PDFs: `us.amazon.nova-2-lite-v1:0`, because the other
+      two can't see images. Set by `BEDROCK_VISION_MODEL_ID`.
 - Embeddings: Amazon Titan Text Embeddings V2 (`amazon.titan-embed-text-v2:0`,
   1024 dimensions, matching the vector index).
 - All model calls live in `convex/ai.ts`.

@@ -33,8 +33,10 @@ type Env = {
   readonly ASSEMBLYAI_API_KEY: string | undefined;
   readonly AWS_PROFILE: string | undefined;
   readonly BEDROCK_EMBEDDING_MODEL_ID: string | undefined;
-  readonly BEDROCK_MODEL_ID: string | undefined;
+  readonly BEDROCK_MAP_MODEL_ID: string | undefined;
   readonly BEDROCK_REGION: string | undefined;
+  readonly BEDROCK_VISION_MODEL_ID: string | undefined;
+  readonly BEDROCK_WRITER_MODEL_ID: string | undefined;
   readonly SENTRY_DSN: string | undefined;
   readonly SENTRY_ENVIRONMENT: string | undefined;
   readonly WORKOS_CLIENT_ID: string;

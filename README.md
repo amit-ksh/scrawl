@@ -30,7 +30,7 @@ Built for [Build Break](https://buildbreak.sh) on Convex.
 | Backend, database, auth, file storage, scheduling, vector search | Convex (`convex/`) |
 | Sign-in | WorkOS AuthKit (`@workos-inc/authkit-react`, `@convex-dev/workos`) |
 | Monitoring | Sentry (`@sentry/react`, `@sentry/node`, `@sentry/vite-plugin`) |
-| AI model | Amazon Bedrock via the AI SDK (`ai`, `@ai-sdk/amazon-bedrock`). Default `us.amazon.nova-2-lite-v1:0`, set by `BEDROCK_MODEL_ID` |
+| AI model | Amazon Bedrock via the AI SDK (`ai`, `@ai-sdk/amazon-bedrock`). gpt-oss-120b for maps and plans, GLM 4.7 Flash for writing in Create, Nova 2 Lite for reading images and PDFs |
 | Embeddings | Amazon Titan Text Embeddings V2 (1024 dimensions) |
 | Voice | AssemblyAI (`assemblyai`) |
 | Rate limits | `@convex-dev/rate-limiter` (dumps per user per hour) |
@@ -61,9 +61,11 @@ Set these on the Convex deployment (`npx convex env set NAME value`, or the dash
 | Variable | Needed for | Notes |
 |---|---|---|
 | `AWS_PROFILE` | AI, local only | A `~/.aws` profile with Bedrock access, e.g. `actionbox-app` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AI, cloud | Keys of an IAM user that may call `bedrock:InvokeModel` on the two models |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AI, cloud | Keys of an IAM user that may call `bedrock:InvokeModel` on the models below |
 | `BEDROCK_REGION` | AI | Default `us-east-1` |
-| `BEDROCK_MODEL_ID` | AI | Default `us.amazon.nova-2-lite-v1:0`; `us.anthropic.claude-haiku-5-5` once enabled |
+| `BEDROCK_MAP_MODEL_ID` | AI | Maps, "What's missing?" and Create plans. Default `openai.gpt-oss-120b-1:0` |
+| `BEDROCK_WRITER_MODEL_ID` | AI | Create documents, pages and decks. Default `zai.glm-4.7-flash` |
+| `BEDROCK_VISION_MODEL_ID` | AI | Reads uploaded images and PDFs. Default `us.amazon.nova-2-lite-v1:0` |
 | `BEDROCK_EMBEDDING_MODEL_ID` | AI | Default `amazon.titan-embed-text-v2:0` |
 | `ASSEMBLYAI_API_KEY` | Voice | Without it, voice dumps fail with a clear message |
 | `WORKOS_CLIENT_ID` | Sign-in | WorkOS AuthKit client id (Convex verifies its tokens). The frontend also needs `VITE_WORKOS_CLIENT_ID` and `VITE_WORKOS_REDIRECT_URI` (`…/callback`) |
@@ -87,7 +89,7 @@ vercel deploy --prod --yes    # frontend → Vercel (builds with `npm run build`
 
 ### AWS access
 
-IAM policy `scrawl-bedrock-invoke` allows only `bedrock:InvokeModel` on Nova 2 Lite, Claude Haiku 5.5 and Titan Text Embeddings V2. It is attached to two IAM users:
+IAM policy `scrawl-bedrock-invoke` allows only `bedrock:InvokeModel` on gpt-oss-120b, GLM 4.7 Flash, Nova 2 Lite and Titan Text Embeddings V2. It is attached to two IAM users:
 
 | User | Used by | Credentials |
 |---|---|---|

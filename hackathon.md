@@ -11,9 +11,9 @@
 - **Partner stack:** convex, workos, assemblyai, sentry
 - **Convex features:** schema, indexes, vector search, queries, mutations, actions, internal functions, scheduled functions, file storage, realtime queries, components
 - **Auth:** WorkOS
-- **AI models:** us.amazon.nova-2-lite-v1:0 (Bedrock, default), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
+- **AI models:** openai.gpt-oss-120b-1:0 (Bedrock, maps and plans), zai.glm-4.7-flash (Bedrock, Create writing), us.amazon.nova-2-lite-v1:0 (Bedrock, reading images and PDFs), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
 - **Started:** 2026-12-15T03:22:37Z
-- **Last updated:** 2026-12-15T09:57:41Z
+- **Last updated:** 2026-12-15T13:06:20Z
 
 ## Partner evidence
 
@@ -75,3 +75,10 @@ first. HTML runs in a sandboxed iframe. The canvas renders only visible cards,
 simplifies them when zoomed out, and draws big maps on one canvas below 25%
 zoom; a 5,000-card stress test stays smooth (`convex/ai.ts`,
 `src/components/CreatePanel.tsx`, `src/components/OverviewCanvas.tsx`).
+
+### 2026-12-15 - working tree
+Switched to cheaper reasoning models after benchmarking seven Bedrock models on
+Scrawl's own map and deck tasks: gpt-oss-120b builds maps and Create plans,
+GLM 4.7 Flash writes Create output, and Nova 2 Lite only reads images and PDFs.
+Each is set by its own variable; the IAM policy allows just these models
+(`convex/ai.ts`, `convex/convex.config.ts`).
