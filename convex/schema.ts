@@ -22,7 +22,12 @@ export const edgeKind = v.union(
 export const itemState = v.union(v.literal("suggested"), v.literal("accepted"));
 
 export default defineSchema({
-  users: defineTable({}),
+  /** One row per WorkOS user (created by users.ensure). Fields are optional for older rows. */
+  users: defineTable({
+    tokenIdentifier: v.optional(v.string()),
+    name: v.optional(v.string()),
+    email: v.optional(v.string()),
+  }).index("by_token", ["tokenIdentifier"]),
 
   canvases: defineTable({
     ownerId: v.id("users"),

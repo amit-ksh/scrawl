@@ -1,8 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { getAuthUserId } from "@convex-dev/auth/server";
-import { requireCanvas, requireUser } from "./lib/access";
+import { getUserId, requireCanvas, requireUser } from "./lib/access";
 
 const canvasSummary = v.object({
   _id: v.id("canvases"),
@@ -15,7 +14,7 @@ export const list = query({
   args: {},
   returns: v.array(canvasSummary),
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await getUserId(ctx);
     if (userId === null) return [];
     const canvases = await ctx.db
       .query("canvases")

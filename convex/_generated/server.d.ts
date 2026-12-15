@@ -35,10 +35,9 @@ type Env = {
   readonly BEDROCK_EMBEDDING_MODEL_ID: string | undefined;
   readonly BEDROCK_MODEL_ID: string | undefined;
   readonly BEDROCK_REGION: string | undefined;
-  readonly PASSKEY_ORIGIN: string | undefined;
-  readonly PASSKEY_RP_ID: string | undefined;
   readonly SENTRY_DSN: string | undefined;
   readonly SENTRY_ENVIRONMENT: string | undefined;
+  readonly WORKOS_CLIENT_ID: string;
 };
 
 /**

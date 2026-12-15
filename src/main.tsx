@@ -3,9 +3,9 @@ import { StrictMode } from "react";
 import * as Sentry from "@sentry/react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { AuthKitProvider, useAuth } from "@workos-inc/authkit-react";
+import { ConvexProviderWithAuthKit } from "@convex-dev/workos";
 import { MotionConfig } from "motion/react";
-import { api } from "../convex/_generated/api";
 import { convex, queryClient } from "./lib/convex";
 import "@xyflow/react/dist/style.css";
 import "./index.css";
@@ -18,19 +18,21 @@ createRoot(document.getElementById("root")!, {
   onRecoverableError: Sentry.reactErrorHandler(),
 }).render(
   <StrictMode>
-    <ConvexAuthProvider
-      client={convex}
-      api={{
-        refreshSession: api.auth.refreshSession,
-        signOut: api.auth.signOut,
-        isAuthenticated: api.auth.isAuthenticated,
-      }}
+    <AuthKitProvider
+      clientId={import.meta.env.VITE_WORKOS_CLIENT_ID as string}
+      redirectUri={import.meta.env.VITE_WORKOS_REDIRECT_URI as string}
+      // No custom WorkOS auth domain on *.vercel.app, so keep the refresh token in local storage.
+      devMode
+      // After the /callback redirect, drop the code from the URL and go home.
+      onRedirectCallback={() => window.history.replaceState({}, "", "/")}
     >
-      <QueryClientProvider client={queryClient}>
-        <MotionConfig reducedMotion="user">
-          <App />
-        </MotionConfig>
-      </QueryClientProvider>
-    </ConvexAuthProvider>
+      <ConvexProviderWithAuthKit client={convex} useAuth={useAuth}>
+        <QueryClientProvider client={queryClient}>
+          <MotionConfig reducedMotion="user">
+            <App />
+          </MotionConfig>
+        </QueryClientProvider>
+      </ConvexProviderWithAuthKit>
+    </AuthKitProvider>
   </StrictMode>,
 );

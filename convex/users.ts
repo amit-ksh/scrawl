@@ -1,26 +1,35 @@
-import { components } from "./_generated/api";
-import { internalMutation, query } from "./_generated/server";
 import { v } from "convex/values";
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { mutation, query } from "./_generated/server";
 
-export const createUser = internalMutation({
-  args: {
-    method: v.object({ name: v.literal("usernamePasskey"), profile: v.object({}) }),
-  },
+/** Creates or refreshes the signed-in user's row. The client calls it once after sign-in. */
+export const ensure = mutation({
+  args: {},
   returns: v.id("users"),
   handler: async (ctx) => {
-    return await ctx.db.insert("users", {});
+    const identity = await ctx.auth.getUserIdentity();
+    if (identity === null) throw new Error("Not signed in");
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+    const profile = { name: identity.name ?? undefined, email: identity.email ?? undefined };
+    if (existing) {
+      if (existing.name !== profile.name || existing.email !== profile.email) {
+        await ctx.db.patch("users", existing._id, profile);
+      }
+      return existing._id;
+    }
+    return await ctx.db.insert("users", { tokenIdentifier: identity.tokenIdentifier, ...profile });
   },
 });
 
-/** The signed-in user's username, or null when signed out. */
+/** The signed-in user's display name, or null when signed out. */
 export const me = query({
   args: {},
-  returns: v.union(v.null(), v.object({ username: v.union(v.string(), v.null()) })),
+  returns: v.union(v.null(), v.object({ name: v.union(v.string(), v.null()) })),
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (userId === null) return null;
-    const username = await ctx.runQuery(components.authUsername.public.getUsername, { userId });
-    return { username: username ?? null };
+    const identity = await ctx.auth.getUserIdentity();
+    if (identity === null) return null;
+    return { name: identity.name ?? identity.email ?? null };
   },
 });

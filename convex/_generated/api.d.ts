@@ -9,7 +9,6 @@
  */
 
 import type * as ai from "../ai.js";
-import type * as auth from "../auth.js";
 import type * as board from "../board.js";
 import type * as canvases from "../canvases.js";
 import type * as dumps from "../dumps.js";
@@ -29,7 +28,6 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   ai: typeof ai;
-  auth: typeof auth;
   board: typeof board;
   canvases: typeof canvases;
   dumps: typeof dumps;
@@ -69,8 +67,5 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  auth: import("@convex-dev/auth/_generated/component.js").ComponentApi<"auth">;
-  authPasskey: import("@convex-dev/auth/components/passkey/_generated/component.js").ComponentApi<"authPasskey">;
-  authUsername: import("@convex-dev/auth/components/username/_generated/component.js").ComponentApi<"authUsername">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };
