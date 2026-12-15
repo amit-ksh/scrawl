@@ -1,5 +1,11 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
+import {
+  Handle,
+  Position,
+  useViewportStore,
+  type Node,
+  type NodeProps,
+} from "@xyflow/react";
 import { useConvexMutationQuery } from "../lib/hooks";
 import { motion } from "motion/react";
 import { api } from "../../convex/_generated/api";
@@ -14,10 +20,49 @@ export type CardData = {
   kind: NodeKind;
   groupId?: string;
   suggested: boolean;
+  /** When the card first appeared (0 = it was already there when the canvas opened). */
+  bornAt?: number;
 };
+
+/** Below this zoom the card renders a light version: no controls, just its kind and title. */
+const COMPACT_ZOOM = 0.45;
+/** Only cards that appeared in the last moment animate in (virtualized cards remount on pan). */
+const isFresh = (bornAt?: number) => !!bornAt && Date.now() - bornAt < 1500;
 export type CardNodeType = Node<CardData, "card">;
 
-function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
+function CardNodeImpl(props: NodeProps<CardNodeType>) {
+  // Re-renders only when the zoom crosses the threshold, not on every frame.
+  const compact = useViewportStore((s) => s.transform[2] < COMPACT_ZOOM);
+  return compact ? <CompactCard data={props.data} /> : <FullCard {...props} />;
+}
+
+/** Cheap card for zoomed-out views: plain DOM, no motion, no hooks. */
+function CompactCard({ data }: { data: CardData }) {
+  const kind = KIND_STYLE[data.kind];
+  return (
+    <div
+      className={`sc-card w-60 rounded-xs px-3 py-2.5 ${
+        data.suggested
+          ? "border border-dashed border-lime/70 bg-surface text-chalk"
+          : "bg-paper text-ink"
+      }`}
+    >
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <div className="flex items-start gap-2">
+        <span
+          className="mt-1 h-2.5 w-2.5 shrink-0 rounded-[1px]"
+          style={{ background: kind.dot }}
+        />
+        <p className="line-clamp-2 text-[15px] font-medium leading-snug">
+          {data.text}
+        </p>
+      </div>
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+    </div>
+  );
+}
+
+function FullCard({ data }: NodeProps<CardNodeType>) {
   const update = useConvexMutationQuery(api.nodes.update);
   const accept = useConvexMutationQuery(api.suggestions.acceptNode);
   const reject = useConvexMutationQuery(api.suggestions.rejectNode);
@@ -36,7 +81,8 @@ function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
   const save = () => {
     setEditing(false);
     const text = draft.trim();
-    if (text && text !== data.text) update.mutate({ nodeId: data.nodeId, text });
+    if (text && text !== data.text)
+      update.mutate({ nodeId: data.nodeId, text });
     else setDraft(data.text);
   };
 
@@ -47,7 +93,7 @@ function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
           ? "border border-dashed border-lime/70 bg-surface/80 text-chalk backdrop-blur"
           : "bg-paper text-ink shadow-[0_14px_30px_-14px_rgba(0,0,0,0.8)]"
       }`}
-      initial={{ opacity: 0, scale: 0.9, y: 10 }}
+      initial={isFresh(data.bornAt) ? { opacity: 0, scale: 0.9, y: 10 } : false}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={spring}
       onDoubleClick={(e) => {
@@ -63,11 +109,19 @@ function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
         }`}
       >
         <label className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-[1px]" style={{ background: kind.dot }} />
+          <span
+            className="h-2 w-2 rounded-[1px]"
+            style={{ background: kind.dot }}
+          />
           <select
             className="nodrag label-mono cursor-pointer appearance-none bg-transparent outline-none"
             value={data.kind}
-            onChange={(e) => update.mutate({ nodeId: data.nodeId, kind: e.target.value as NodeKind })}
+            onChange={(e) =>
+              update.mutate({
+                nodeId: data.nodeId,
+                kind: e.target.value as NodeKind,
+              })
+            }
             aria-label="Card type"
           >
             {KINDS.map((k) => (
@@ -79,7 +133,9 @@ function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
         </label>
         {data.suggested && (
           <span className="flex items-center gap-1">
-            <span className="font-hand text-base leading-none text-lime">suggested</span>
+            <span className="font-hand text-base leading-none text-lime">
+              suggested
+            </span>
             <button
               className="nodrag ml-1 grid h-5 w-5 place-items-center rounded-xs bg-lime text-[11px] font-bold text-lime-ink hover:bg-lime-bright"
               onClick={() => accept.mutate({ nodeId: data.nodeId })}
@@ -123,7 +179,11 @@ function CardNodeImpl({ data }: NodeProps<CardNodeType>) {
           <p className="whitespace-pre-wrap">{data.text}</p>
         )}
         {data.detail && !editing && (
-          <p className={`mt-1.5 text-xs ${data.suggested ? "text-muted" : "text-ink-soft"}`}>{data.detail}</p>
+          <p
+            className={`mt-1.5 text-xs ${data.suggested ? "text-muted" : "text-ink-soft"}`}
+          >
+            {data.detail}
+          </p>
         )}
       </div>
       <Handle type="source" position={Position.Bottom} />

@@ -96,7 +96,12 @@ export default defineSchema({
   /** Documents written from a canvas: PRDs, resumes, READMEs, pitches... */
   creations: defineTable({
     canvasId: v.id("canvases"),
-    format: creationFormat,
+    /** What the user asked for, in their words. */
+    request: v.optional(v.string()),
+    /** markdown: a written document; html: a self-contained page, deck, dashboard or micro-app. */
+    kind: v.optional(v.union(v.literal("markdown"), v.literal("html"))),
+    // Older rows from the format picker:
+    format: v.optional(creationFormat),
     instructions: v.optional(v.string()),
     title: v.string(),
     content: v.string(),

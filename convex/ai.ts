@@ -321,23 +321,42 @@ export const processDump = internalAction({
 });
 
 
-const FORMAT_GUIDE: Record<string, string> = {
-  prd: "a product requirements document: problem, goals and non-goals, users, requirements (must / should / later), risks and open questions, milestones",
-  resume: "a one-page resume in Markdown: name line and contact placeholders, a 2-line summary, experience with impact bullets that use numbers where the notes have them, projects, skills. Never invent employers, dates or numbers; mark gaps as [add ...]. Leave out worries, risks and open questions entirely",
-  readme: "a project README: one-line description, why it exists, features, how it works, getting started placeholders, roadmap from the open tasks and questions",
-  pitch: "a short pitch: hook, problem, solution, why now, how it works, traction or proof if any, the ask. Punchy, under 450 words",
-  blog: "a blog post with a strong title, an opening that states the idea, 3 to 5 sections with headers, and a closing takeaway. Conversational, first person",
-  brief: "a project brief / documentation page: context, objectives, scope, key decisions with reasons, risks, next steps and owners as placeholders",
-  custom: "the document the user describes in the instructions",
-};
+const PLAN_INSTRUCTIONS = `You plan what to make from someone's thinking canvas, based on their request.
+Decide the output kind:
+- "html" when they ask for anything visual or interactive: an HTML page, website, landing page, presentation, slide deck, dashboard, visual report, poster, portfolio page, timeline, animation, prototype, micro-app, tool or game.
+- "markdown" for written documents: report, doc, PRD, README, resume / CV, brief, spec, blog post, email, outline, notes, checklist.
+Then write a specific brief for the writer: who it is for, the structure section by section (or slide by slide), the tone, and, for html, a visual direction that fits THIS content (layout, colour palette, typography, motion), never a generic template.`;
 
-const WRITER_INSTRUCTIONS = `You write polished documents from someone's thinking canvas: their cards (ideas, questions, tasks, risks, facts), the groups and links between them, and notes read from their text, voice, image and PDF dumps.
+const Plan = z.object({
+  kind: z.enum(["html", "markdown"]),
+  title: z.string().describe("A short, specific title, at most 8 words"),
+  brief: z.string().describe("Detailed instructions for the writer, 80 to 200 words"),
+});
+
+const MARKDOWN_WRITER = `You write polished documents from someone's thinking canvas: their cards (ideas, questions, tasks, risks, facts), the groups and links between them, and notes read from their text, voice, image and PDF dumps.
+- Follow the brief and the user's request exactly.
 - Use only what the canvas and notes say. Where something essential is missing, write a clear placeholder like [add metric] instead of inventing it.
-- Turn open questions and risks into an explicit section when the format allows (never in a resume).
-- Write in Markdown with headings, short paragraphs and bullet lists. Start with a single "# " title line.
-- No preamble, no closing remarks about the document itself.`;
+- Write in Markdown with headings, short paragraphs, bullet lists and tables where they help. Start with a single "# " title line.
+- No preamble and no remarks about the document itself.`;
 
-/** Writes a document from the canvas into the creations table. */
+const HTML_WRITER = `You build one complete, self-contained HTML file from someone's thinking canvas, exactly as the brief and request describe.
+- Make it specific to this content and request: its own layout, colour palette, typography and details. Never a generic template, never lorem ipsum.
+- Everything inline: CSS in <style>, JavaScript in <script>. No external scripts, stylesheets, fonts or images; use system font stacks, CSS, inline SVG and emoji for visuals.
+- A presentation or slide deck: one full-viewport slide at a time, ArrowLeft / ArrowRight / Space and on-screen buttons to move, a slide counter, smooth transitions; 6 to 12 slides.
+- A report or dashboard: clear hierarchy, cards and charts drawn with inline SVG or CSS from the real numbers in the notes.
+- Interactive pieces (tools, micro-apps, animations) must actually work with vanilla JS.
+- Responsive and accessible: semantic elements, good contrast, readable on a phone.
+- Use only facts from the canvas and notes; mark missing facts as [add …].
+Return only the HTML, starting with <!doctype html>. No Markdown fences, no explanation.`;
+
+/** Removes Markdown code fences a model sometimes wraps around HTML. */
+function stripFences(text: string) {
+  const t = text.trim();
+  const m = t.match(/^```(?:html)?\s*([\s\S]*?)```\s*$/i);
+  return (m ? m[1] : t).trim();
+}
+
+/** Plans, then writes whatever the user asked for (Markdown or HTML) into the creations table. */
 export const writeCreation = internalAction({
   args: { creationId: v.id("creations") },
   returns: v.null(),
@@ -359,7 +378,7 @@ export const writeCreation = internalAction({
       const notes = src.notes
         .map((d) => `[${d.kind}${d.fileName ? `: ${d.fileName}` : ""}]\n${d.text}`)
         .join("\n\n");
-      const prompt = `Canvas: "${src.canvasTitle}"
+      const material = `Canvas: "${src.canvasTitle}"
 
 Cards:
 ${cards}
@@ -368,32 +387,53 @@ Links:
 ${links || "(none)"}
 
 Notes from dumps:
-${notes || "(none)"}
+${notes || "(none)"}`;
 
-Write ${FORMAT_GUIDE[src.format]}.${src.instructions ? `\n\nThe user's instructions: ${src.instructions}` : ""}`;
-
-      // One call: the IAM policy allows InvokeModel only (no response streaming).
       await ctx.runMutation(internal.creations.progress, { creationId, content: "", status: "writing" });
-      const { text } = await generateText({
-        model: bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL),
-        instructions: WRITER_INSTRUCTIONS,
-        prompt,
-        maxOutputTokens: 4000,
-        abortSignal: AbortSignal.timeout(120_000),
-      });
-      content = text.trim();
-      if (!content) throw new Error("The model returned an empty document.");
-      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim().slice(0, 80);
-      await ctx.runMutation(internal.creations.progress, { creationId, content, status: "done", title });
-    } catch (err) {
-      console.error("creation failed", creationId, err);
-      await reportFailure(err, creationId, `create:${src.format}`);
+      const model = bedrock()(env.BEDROCK_MODEL_ID ?? DEFAULT_MODEL);
+
+      // 1. Plan: what kind of output, and a specific brief.
+      let plan: z.infer<typeof Plan>;
+      try {
+        const { output } = await generateText({
+          model,
+          output: Output.object({ schema: Plan }),
+          instructions: PLAN_INSTRUCTIONS,
+          prompt: `${material}\n\nThe user's request: ${src.request}`,
+          maxOutputTokens: 1200,
+          abortSignal: AbortSignal.timeout(60_000),
+        });
+        plan = output;
+      } catch (err) {
+        if (NoObjectGeneratedError.isInstance(err) && err.text) plan = Plan.parse(extractJson(err.text));
+        else throw err;
+      }
       await ctx.runMutation(internal.creations.progress, {
         creationId,
-        content,
-        status: "failed",
-        error: friendly(err),
+        content: "",
+        status: "writing",
+        kind: plan.kind,
+        title: plan.title.slice(0, 80),
       });
+
+      // 2. Write it. One call: the IAM policy allows InvokeModel only (no response streaming).
+      const { text } = await generateText({
+        model,
+        instructions: plan.kind === "html" ? HTML_WRITER : MARKDOWN_WRITER,
+        prompt: `${material}\n\nThe user's request: ${src.request}\n\nBrief:\n${plan.brief}`,
+        maxOutputTokens: plan.kind === "html" ? 14000 : 5000,
+        abortSignal: AbortSignal.timeout(180_000),
+      });
+      content = plan.kind === "html" ? stripFences(text) : text.trim();
+      if (!content) throw new Error("The model returned nothing.");
+      if (plan.kind === "html" && !/<html|<body|<div|<section|<main/i.test(content)) {
+        throw new Error("The model didn't return HTML. Try rephrasing the request.");
+      }
+      await ctx.runMutation(internal.creations.progress, { creationId, content, status: "done" });
+    } catch (err) {
+      console.error("creation failed", creationId, err);
+      await reportFailure(err, creationId, "create");
+      await ctx.runMutation(internal.creations.progress, { creationId, content, status: "failed", error: friendly(err) });
     }
     return null;
   },

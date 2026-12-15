@@ -3,26 +3,19 @@ import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { requireCanvas } from "./lib/access";
 import { rateLimiter } from "./lib/limits";
-import { creationFormat, edgeKind, nodeKind } from "./schema";
+import { edgeKind, nodeKind } from "./schema";
 
-export const FORMAT_TITLES = {
-  prd: "Product requirements",
-  resume: "Resume",
-  readme: "README",
-  pitch: "Pitch",
-  blog: "Blog post",
-  brief: "Project brief",
-  custom: "Document",
-} as const;
+const status = v.union(v.literal("queued"), v.literal("writing"), v.literal("done"), v.literal("failed"));
+const kind = v.union(v.literal("markdown"), v.literal("html"));
 
 const creationView = v.object({
   _id: v.id("creations"),
   _creationTime: v.number(),
-  format: creationFormat,
-  instructions: v.optional(v.string()),
+  request: v.string(),
+  kind: v.optional(kind),
   title: v.string(),
   content: v.string(),
-  status: v.union(v.literal("queued"), v.literal("writing"), v.literal("done"), v.literal("failed")),
+  status,
   error: v.optional(v.string()),
 });
 
@@ -36,29 +29,35 @@ export const list = query({
       .withIndex("by_canvas", (q) => q.eq("canvasId", canvasId))
       .order("desc")
       .take(20);
-    return rows.map(({ _id, _creationTime, format, instructions, title, content, status, error }) => ({
-      _id, _creationTime, format, instructions, title, content, status, error,
+    return rows.map((r) => ({
+      _id: r._id,
+      _creationTime: r._creationTime,
+      request: r.request ?? r.instructions ?? r.format ?? "",
+      kind: r.kind ?? "markdown",
+      title: r.title,
+      content: r.content,
+      status: r.status,
+      error: r.error,
     }));
   },
 });
 
-/** Writes a document from the canvas in the chosen format. */
+/** Creates whatever the user asks for (a doc, report, resume, HTML page, presentation…) from the canvas. */
 export const create = mutation({
-  args: { canvasId: v.id("canvases"), format: creationFormat, instructions: v.optional(v.string()) },
+  args: { canvasId: v.id("canvases"), request: v.string() },
   returns: v.id("creations"),
-  handler: async (ctx, { canvasId, format, instructions }) => {
+  handler: async (ctx, { canvasId, request }) => {
     const canvas = await requireCanvas(ctx, canvasId);
-    const extra = instructions?.trim().slice(0, 1500) || undefined;
-    if (format === "custom" && !extra) throw new ConvexError("Describe what to create.");
+    const ask = request.trim().slice(0, 1500);
+    if (ask.length < 3) throw new ConvexError("Say what to create, e.g. 'a one-page HTML landing page'.");
     const anyCard = await ctx.db.query("nodes").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).first();
     if (anyCard === null) throw new ConvexError("Map a few thoughts first, then create from them.");
     const { ok, retryAfter } = await rateLimiter.limit(ctx, "create", { key: canvas.ownerId });
     if (!ok) throw new ConvexError(`Try again in ${Math.ceil(retryAfter / 1000)}s.`);
     const id = await ctx.db.insert("creations", {
       canvasId,
-      format,
-      instructions: extra,
-      title: FORMAT_TITLES[format],
+      request: ask,
+      title: ask.length > 48 ? `${ask.slice(0, 45)}…` : ask,
       content: "",
       status: "queued",
     });
@@ -87,8 +86,7 @@ export const source = internalQuery({
   returns: v.union(
     v.null(),
     v.object({
-      format: creationFormat,
-      instructions: v.optional(v.string()),
+      request: v.string(),
       canvasTitle: v.string(),
       groups: v.array(v.object({ _id: v.id("groups"), title: v.string() })),
       nodes: v.array(v.object({ _id: v.id("nodes"), text: v.string(), detail: v.optional(v.string()), kind: nodeKind, groupId: v.optional(v.id("groups")) })),
@@ -103,14 +101,13 @@ export const source = internalQuery({
     if (canvas === null) return null;
     const canvasId = row.canvasId;
     const [nodes, edges, groups, dumps] = await Promise.all([
-      ctx.db.query("nodes").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(300),
-      ctx.db.query("edges").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(600),
-      ctx.db.query("groups").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(50),
+      ctx.db.query("nodes").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(400),
+      ctx.db.query("edges").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(800),
+      ctx.db.query("groups").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).take(60),
       ctx.db.query("dumps").withIndex("by_canvas", (q) => q.eq("canvasId", canvasId)).order("desc").take(12),
     ]);
     return {
-      format: row.format,
-      instructions: row.instructions,
+      request: row.request ?? row.instructions ?? row.format ?? "a document",
       canvasTitle: canvas.title,
       groups: groups.map(({ _id, title }) => ({ _id, title })),
       nodes: nodes.map(({ _id, text, detail, kind, groupId }) => ({ _id, text, detail, kind, groupId })),
@@ -127,6 +124,7 @@ export const progress = internalMutation({
     creationId: v.id("creations"),
     content: v.string(),
     status: v.union(v.literal("writing"), v.literal("done"), v.literal("failed")),
+    kind: v.optional(kind),
     title: v.optional(v.string()),
     error: v.optional(v.string()),
   },

@@ -7,6 +7,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewportStore,
   type Connection,
   type Edge,
   type NodeChangeset,
@@ -16,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { convexQuery } from "@convex-dev/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { api } from "../../convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../convex/_generated/dataModel";
 import { useConvexMutationQuery } from "../lib/hooks";
 import { EDGE_STYLE } from "../lib/kinds";
@@ -24,8 +26,9 @@ import { goHome } from "../lib/route";
 import { Button } from "../ui/Button";
 import { Handwriting } from "../ui/Handwriting";
 import { toast } from "../lib/toast";
-import { CardNode, type CardNodeType } from "./CardNode";
+import { CardNode, type CardData, type CardNodeType } from "./CardNode";
 import { GroupZones } from "./GroupZones";
+import { OverviewCanvas } from "./OverviewCanvas";
 import { Inbox } from "./Inbox";
 import { CreatePanel } from "./CreatePanel";
 import { Logo } from "./Logo";
@@ -102,8 +105,40 @@ function TitleEditor({
   );
 }
 
-function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
-  const { data: board } = useQuery(convexQuery(api.board.get, { canvasId }));
+type BoardData = FunctionReturnType<typeof api.board.get>;
+
+/** Below this zoom, cards and arrows switch to a cheaper, simplified look. */
+const FAR_ZOOM = 0.45;
+/** Big maps below this zoom are drawn on one <canvas> instead of thousands of DOM cards. */
+const OVERVIEW_ZOOM = 0.25;
+const OVERVIEW_MIN_NODES = 300;
+/** Above these sizes, decorations that cost per frame are turned off. */
+const BIG_MAP_NODES = 400;
+const BIG_MAP_EDGES = 500;
+
+const sameData = (a: CardData, b: CardData) =>
+  a.text === b.text &&
+  a.detail === b.detail &&
+  a.kind === b.kind &&
+  a.groupId === b.groupId &&
+  a.suggested === b.suggested;
+
+/**
+ * The canvas. `demoBoard` renders a fixed board without a server (used by the dev-only stress page).
+ */
+export function Board({
+  canvasId,
+  demoBoard,
+}: {
+  canvasId: Id<"canvases">;
+  demoBoard?: BoardData;
+}) {
+  const { data: liveBoard } = useQuery(
+    convexQuery(api.board.get, demoBoard ? "skip" : { canvasId }),
+  );
+  const board = demoBoard ?? liveBoard;
+  const far = useViewportStore((s) => s.transform[2] < FAR_ZOOM);
+  const veryFar = useViewportStore((s) => s.transform[2] < OVERVIEW_ZOOM);
   const createNode = useConvexMutationQuery(api.nodes.create);
   const moveNodes = useConvexMutationQuery(api.nodes.move);
   const removeNodes = useConvexMutationQuery(api.nodes.remove);
@@ -112,7 +147,7 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
   const decideAll = useConvexMutationQuery(api.suggestions.decideAll);
   const decideEdge = useConvexMutationQuery(api.suggestions.decideEdge);
   const { screenToFlowPosition, fitView } = useReactFlow();
-  const [inboxOpen, setInboxOpen] = useState(true);
+  const [inboxOpen, setInboxOpen] = useState(!demoBoard);
   const [createOpen, setCreateOpen] = useState(false);
   const [tidying, setTidying] = useState(false);
 
@@ -120,35 +155,49 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
   const [nodes, setNodes] = useState<CardNodeType[]>([]);
   const dragging = useRef(new Set<string>());
   const seenCount = useRef<number | null>(null);
+  /** First time each card was seen; cards that existed when the canvas opened get 0 (no entrance animation). */
+  const bornAt = useRef<Map<string, number> | null>(null);
 
   useEffect(() => {
     if (!board) return;
+    const born = bornAt.current ?? new Map<string, number>();
+    const firstLoad = bornAt.current === null;
+    bornAt.current = born;
+    const now = Date.now();
     setNodes((prev) => {
       const prevById = new Map(prev.map((n) => [n.id, n]));
       return board.nodes.map((n) => {
+        if (!born.has(n._id)) born.set(n._id, firstLoad ? 0 : now);
         const old = prevById.get(n._id);
         const isDragging = dragging.current.has(n._id);
-        const data = {
+        const data: CardData = {
           nodeId: n._id,
           text: n.text,
           detail: n.detail,
           kind: n.kind,
           groupId: n.groupId,
           suggested: n.state === "suggested",
+          bornAt: born.get(n._id) ?? 0,
         };
+        if (!old)
+          return {
+            id: n._id,
+            type: "card" as const,
+            position: { x: n.x, y: n.y },
+            data,
+          };
+        const position = isDragging ? old.position : { x: n.x, y: n.y };
+        const moved =
+          position.x !== old.position.x || position.y !== old.position.y;
+        const changed = !sameData(old.data, data);
+        // Unchanged cards keep the same object, so React Flow and the memoized card skip them.
+        if (!moved && !changed) return old;
         // Keep React Flow's own fields (measured size, selection) so edges can find the handles.
-        return old
-          ? {
-              ...old,
-              position: isDragging ? old.position : { x: n.x, y: n.y },
-              data,
-            }
-          : {
-              id: n._id,
-              type: "card" as const,
-              position: { x: n.x, y: n.y },
-              data,
-            };
+        return {
+          ...old,
+          position: moved ? position : old.position,
+          data: changed ? data : old.data,
+        };
       });
     });
   }, [board]);
@@ -177,17 +226,23 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
     seenCount.current = count;
   }, [board, fitView]);
 
+  const bigMap =
+    (board?.nodes.length ?? 0) > BIG_MAP_NODES ||
+    (board?.edges.length ?? 0) > BIG_MAP_EDGES;
   const edges: Edge[] = useMemo(
     () =>
       (board?.edges ?? []).map((e) => {
         const style = EDGE_STYLE[e.kind];
         const suggested = e.state === "suggested";
-        return {
+        const edge: Edge = {
           id: e._id,
           source: e.from,
           target: e.to,
           data: { suggested },
-          label: e.label ?? (e.kind === "relates" ? undefined : e.kind),
+          // Labels are unreadable when zoomed out and cost a lot on big maps.
+          label: far
+            ? undefined
+            : (e.label ?? (e.kind === "relates" ? undefined : e.kind)),
           labelStyle: {
             fill: style.color,
             fontSize: 10.5,
@@ -195,7 +250,7 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
             letterSpacing: "0.06em",
           },
           labelBgStyle: { fill: "#0c0c0c" },
-          animated: suggested,
+          animated: suggested && !far && !bigMap,
           style: {
             stroke: style.color,
             strokeWidth: 1.6,
@@ -204,7 +259,23 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
           },
           markerEnd: { type: MarkerType.ArrowClosed, color: style.color },
         };
+        return edge;
       }),
+    [board, far, bigMap],
+  );
+
+  // Overview mode: hide DOM cards and arrows (React Flow keeps their state), draw them on a canvas.
+  const overview = veryFar && (board?.nodes.length ?? 0) > OVERVIEW_MIN_NODES;
+  const shownNodes = useMemo(
+    () => (overview ? nodes.map((n) => ({ ...n, hidden: true })) : nodes),
+    [nodes, overview],
+  );
+  const shownEdges = useMemo(
+    () => (overview ? edges.map((e) => ({ ...e, hidden: true })) : edges),
+    [edges, overview],
+  );
+  const links = useMemo(
+    () => (board?.edges ?? []).map((e) => ({ from: e.from, to: e.to })),
     [board],
   );
 
@@ -323,8 +394,8 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
       </AnimatePresence>
       <div className="relative min-w-0 flex-1">
         <ReactFlow<CardNodeType, Edge>
-          nodes={nodes}
-          edges={edges}
+          nodes={shownNodes}
+          edges={shownEdges}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onNodeDragStart={onNodeDragStart}
@@ -358,19 +429,43 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
           }}
           zoomOnDoubleClick={false}
           deleteKeyCode={["Backspace", "Delete"]}
+          // Small maps open showing everything. Big maps open on their first part, so the first
+          // frame renders a few dozen cards instead of thousands; zoom out to see the rest.
           fitView
-          fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
-          minZoom={0.2}
+          fitViewOptions={
+            board.nodes.length > BIG_MAP_NODES
+              ? {
+                  maxZoom: 1,
+                  padding: 0.2,
+                  nodes: board.nodes.slice(0, 40).map((n) => ({ id: n._id })),
+                }
+              : { maxZoom: 1, padding: 0.3 }
+          }
+          minZoom={0.05}
           maxZoom={2}
+          // Only cards and arrows on screen are rendered: big maps stay smooth at any zoom.
+          onlyRenderVisibleElements
+          elevateEdgesOnSelect={false}
         >
-          <GroupZones groups={board.groups} nodes={nodes} />
+          {overview ? (
+            <OverviewCanvas nodes={nodes} groups={board.groups} links={links} />
+          ) : (
+            <GroupZones groups={board.groups} nodes={nodes} />
+          )}
           <Background gap={26} size={1.4} color="#2a2a2d" />
           <Controls
             showInteractive={false}
             position="bottom-right"
             style={{ marginRight: 232 }}
           />
-          <MiniMap pannable zoomable nodeColor="#f0eee5" nodeBorderRadius={2} />
+          {(board.nodes.length ?? 0) <= 1500 && (
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor="#f0eee5"
+              nodeBorderRadius={2}
+            />
+          )}
         </ReactFlow>
 
         {/* Toolbar */}

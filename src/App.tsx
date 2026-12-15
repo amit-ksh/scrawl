@@ -7,14 +7,30 @@ import { Toaster } from "./ui/Toast";
 import { api } from "../convex/_generated/api";
 import { useConvexMutationQuery } from "./lib/hooks";
 
+// DEV ONLY: canvas stress test at #/perf?n=2000 (not included in production builds).
+const PerfHarness = import.meta.env.DEV
+  ? lazy(() => import("./components/PerfHarness"))
+  : null;
+
 // The canvas (React Flow) loads only when a canvas is opened.
-const CanvasPage = lazy(() => import("./components/CanvasPage").then((m) => ({ default: m.CanvasPage })));
+const CanvasPage = lazy(() =>
+  import("./components/CanvasPage").then((m) => ({ default: m.CanvasPage })),
+);
 
 export default function App() {
+  if (PerfHarness && window.location.hash.startsWith("#/perf")) {
+    return (
+      <Suspense fallback={null}>
+        <PerfHarness />
+      </Suspense>
+    );
+  }
   return (
     <>
       <AuthLoading>
-        <div className="grid h-full place-items-center text-muted">Loading…</div>
+        <div className="grid h-full place-items-center text-muted">
+          Loading…
+        </div>
       </AuthLoading>
       <Unauthenticated>
         <SignIn />
@@ -32,7 +48,13 @@ export default function App() {
 function Routes() {
   const route = useRoute();
   return route.page === "canvas" ? (
-    <Suspense fallback={<div className="grid h-full place-items-center label-mono text-muted">Opening canvas…</div>}>
+    <Suspense
+      fallback={
+        <div className="grid h-full place-items-center label-mono text-muted">
+          Opening canvas…
+        </div>
+      }
+    >
       <CanvasPage key={route.canvasId} canvasId={route.canvasId} />
     </Suspense>
   ) : (
@@ -40,14 +62,17 @@ function Routes() {
   );
 }
 
-
 /** Stores the WorkOS user in Convex once per session, then renders the app. */
 function EnsureUser({ children }: { children: ReactNode }) {
   const ensure = useConvexMutationQuery(api.users.ensure);
   const { mutate } = ensure;
   useEffect(() => mutate({}), [mutate]);
   if (!ensure.isSuccess) {
-    return <div className="grid h-full place-items-center label-mono text-muted">Setting up your desk…</div>;
+    return (
+      <div className="grid h-full place-items-center label-mono text-muted">
+        Setting up your desk…
+      </div>
+    );
   }
   return <>{children}</>;
 }
