@@ -2,23 +2,25 @@
 
 - **Project:** Scrawl
 - **Event:** Build Break
-- **What it does:** Dump messy notes or talk it out, and Scrawl maps the ideas into grouped, connected cards that keep growing as you think.
+- **What it does:** Dump messy notes, voice, images or PDFs, and Scrawl maps them into grouped, connected cards, then writes PRDs, resumes, READMEs and more from the map.
 - **Live app:** https://scrawl-ten.vercel.app
 - **Repo:** https://github.com/amit-ksh/scrawl
 - **Frontend:** Vercel
 - **Convex deployment:** https://proficient-guineapig-395.convex.cloud
-- **Components:** @convex-dev/auth, @convex-dev/rate-limiter
-- **Partner stack:** convex, assemblyai
+- **Components:** @convex-dev/rate-limiter
+- **Partner stack:** convex, workos, assemblyai, sentry
 - **Convex features:** schema, indexes, vector search, queries, mutations, actions, internal functions, scheduled functions, file storage, realtime queries, components
-- **Auth:** Convex Auth
+- **Auth:** WorkOS
 - **AI models:** us.amazon.nova-2-lite-v1:0 (Bedrock, default), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
 - **Started:** 2026-12-15T03:22:37Z
-- **Last updated:** 2026-12-15T05:32:50Z
+- **Last updated:** 2026-12-15T09:24:00Z
 
 ## Partner evidence
 
-- **Convex:** schema with a vector index, live queries, mutations, a Node action pipeline, scheduled jobs, file storage for recordings, Convex Auth and rate-limiter components (`convex/schema.ts`, `convex/ai.ts`, `convex/pipeline.ts`, `convex/dumps.ts`, `convex/convex.config.ts`)
+- **Convex:** schema with a vector index, live queries, mutations, a Node action pipeline, scheduled jobs, file storage for recordings, images and PDFs, and the rate-limiter component (`convex/schema.ts`, `convex/ai.ts`, `convex/pipeline.ts`, `convex/dumps.ts`, `convex/convex.config.ts`)
+- **WorkOS:** AuthKit sign-in (email code, Google, GitHub and more); Convex verifies WorkOS access tokens (`convex/auth.config.ts`, `src/main.tsx`, `convex/users.ts`)
 - **AssemblyAI:** transcribes voice dumps before they are mapped (`convex/ai.ts`, `src/components/VoiceButton.tsx`, `package.json`)
+- **Sentry:** error, tracing, log and replay capture in the React app, error reporting from the AI pipeline, private source map upload (`src/instrument.ts`, `convex/ai.ts`, `vite.config.ts`)
 
 ## Log
 
@@ -56,3 +58,12 @@ Deployed: the Convex backend to production and the frontend to Vercel with the
 CLI. Bedrock runs under least-privilege IAM users for dev and prod, and a voice
 dump was transcribed and mapped end to end (`vercel.json`, `.vercelignore`,
 `README.md`).
+
+### 2026-12-15 - 0636150
+Added Sentry (React SDK with tracing, logs and Session Replay; Node SDK in the AI
+pipeline; private source maps per release) and switched sign-in to WorkOS
+AuthKit. Dumps now take images and PDFs, read by the model into notes and mapped
+like any dump. New Create panel writes PRDs, resumes, READMEs, pitches, blog
+posts, briefs or a custom document from the whole canvas
+(`src/instrument.ts`, `convex/auth.config.ts`, `convex/creations.ts`,
+`src/components/CreatePanel.tsx`).

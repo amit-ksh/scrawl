@@ -17,14 +17,18 @@ Built for [Build Break](https://buildbreak.sh) on Convex.
 - **Hand editing:** double-click to add or edit, drag to connect, Delete to remove. Moved or edited cards are locked from AI changes.
 - **Tidy:** a layered auto-layout (elkjs) that keeps each group together.
 - **Live:** every screen is a live Convex query, so open tabs update together.
-- **Accounts:** username + passkey sign-in (Convex Auth). Every function checks ownership.
+- **Files:** drop, paste or attach images (designs, screenshots, whiteboards) and PDFs (briefs, notes, CVs). The model reads them into notes, which are mapped like any dump.
+- **Create:** write a PRD, resume, README, pitch, blog post, brief, or anything you describe, from the whole canvas. Copy, download as Markdown, or print to PDF.
+- **Accounts:** WorkOS AuthKit sign-in (email code, Google, GitHub, Microsoft, Apple). Every function checks ownership.
+- **Monitoring:** Sentry captures frontend errors, traces, logs and replays, plus failed AI pipeline runs.
 
 ## Stack
 
 | Part | Choice |
 |---|---|
 | Backend, database, auth, file storage, scheduling, vector search | Convex (`convex/`) |
-| Sign-in | Convex Auth, username + passkey |
+| Sign-in | WorkOS AuthKit (`@workos-inc/authkit-react`, `@convex-dev/workos`) |
+| Monitoring | Sentry (`@sentry/react`, `@sentry/node`, `@sentry/vite-plugin`) |
 | AI model | Amazon Bedrock via the AI SDK (`ai`, `@ai-sdk/amazon-bedrock`). Default `us.amazon.nova-2-lite-v1:0`, set by `BEDROCK_MODEL_ID` |
 | Embeddings | Amazon Titan Text Embeddings V2 (1024 dimensions) |
 | Voice | AssemblyAI (`assemblyai`) |
