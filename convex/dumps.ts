@@ -2,18 +2,21 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireCanvas } from "./lib/access";
+import { dumpKind, echo } from "./schema";
 import { IMAGE_TYPES, MAX_AUDIO_BYTES, MAX_DUMP_CHARS, MAX_IMAGE_BYTES, MAX_PDF_BYTES, rateLimiter } from "./lib/limits";
 
 const dumpView = v.object({
   _id: v.id("dumps"),
   _creationTime: v.number(),
-  kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
+  kind: dumpKind,
   text: v.string(),
   status: v.union(v.literal("queued"), v.literal("processing"), v.literal("done"), v.literal("failed")),
   error: v.optional(v.string()),
   result: v.optional(v.object({ cards: v.number(), links: v.number() })),
   fileName: v.optional(v.string()),
   fileUrl: v.optional(v.string()),
+  url: v.optional(v.string()),
+  echoes: v.optional(v.array(echo)),
 });
 
 /** The canvas inbox, newest first. */
@@ -28,8 +31,8 @@ export const list = query({
       .order("desc")
       .take(40);
     return await Promise.all(
-      dumps.map(async ({ _id, _creationTime, kind, text, status, error, result, fileName, storageId }) => ({
-        _id, _creationTime, kind, text, status, error, result, fileName,
+      dumps.map(async ({ _id, _creationTime, kind, text, status, error, result, fileName, storageId, url, echoes }) => ({
+        _id, _creationTime, kind, text, status, error, result, fileName, url, echoes,
         // Thumbnails for image dumps.
         fileUrl: kind === "image" && storageId ? ((await ctx.storage.getUrl(storageId)) ?? undefined) : undefined,
       })),
@@ -55,7 +58,12 @@ export const addText = mutation({
       throw new ConvexError(`Keep a dump under ${MAX_DUMP_CHARS} characters; split it into two.`);
     }
     await limitDump(ctx, canvas.ownerId);
-    const dumpId = await ctx.db.insert("dumps", { canvasId, kind: "text", text: clean, status: "queued" });
+    // A dump that is just a web address is read as a page.
+    const url = asUrl(clean);
+    const dumpId = await ctx.db.insert(
+      "dumps",
+      url ? { canvasId, kind: "link", text: "", url, status: "queued" } : { canvasId, kind: "text", text: clean, status: "queued" },
+    );
     await ctx.scheduler.runAfter(0, internal.ai.processDump, { dumpId });
     return dumpId;
   },
@@ -174,3 +182,14 @@ export const remove = mutation({
     return null;
   },
 });
+
+/** The text as a web address, when the whole dump is one http(s) link. */
+function asUrl(text: string): string | undefined {
+  if (!/^https?:\/\/\S+$/i.test(text) || text.length > 2000) return undefined;
+  try {
+    const u = new URL(text);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}

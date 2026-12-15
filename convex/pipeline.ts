@@ -5,7 +5,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { edgeKind, nodeKind } from "./schema";
+import { dumpKind, echo, edgeKind, nodeKind } from "./schema";
 
 const CARD_W = 240;
 const CARD_H = 110;
@@ -19,8 +19,9 @@ export const start = internalMutation({
     v.null(),
     v.object({
       canvasId: v.id("canvases"),
-      kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
+      kind: dumpKind,
       text: v.string(),
+      url: v.optional(v.string()),
       storageId: v.optional(v.id("_storage")),
       fileName: v.optional(v.string()),
     }),
@@ -33,7 +34,7 @@ export const start = internalMutation({
     await ctx.db.patch("dumps", dumpId, { status: "processing" });
     // If the action dies (crash, deploy, timeout) the dump must not stay "processing" forever.
     await ctx.scheduler.runAfter(WATCHDOG_MS, internal.pipeline.watchdog, { dumpId });
-    return { canvasId: dump.canvasId, kind: dump.kind, text: dump.text, storageId: dump.storageId, fileName: dump.fileName };
+    return { canvasId: dump.canvasId, kind: dump.kind, text: dump.text, url: dump.url, storageId: dump.storageId, fileName: dump.fileName };
   },
 });
 
@@ -323,5 +324,49 @@ export const missingEmbeddings = internalQuery({
       .filter((n) => n.embedding === undefined && n.state === "accepted")
       .slice(0, 50)
       .map((n) => ({ nodeId: n._id, text: n.detail ? `${n.text}. ${n.detail}` : n.text }));
+  },
+});
+
+// ── Connections across canvases ──
+
+/** The owner's other canvases, most recent first (a vector search can filter on up to 64). */
+export const otherCanvases = internalQuery({
+  args: { canvasId: v.id("canvases") },
+  returns: v.array(v.id("canvases")),
+  handler: async (ctx, { canvasId }) => {
+    const canvas = await ctx.db.get("canvases", canvasId);
+    if (canvas === null) return [];
+    const mine = await ctx.db
+      .query("canvases")
+      .withIndex("by_owner", (q) => q.eq("ownerId", canvas.ownerId))
+      .order("desc")
+      .take(51);
+    return mine.filter((c) => c._id !== canvasId).slice(0, 50).map((c) => c._id);
+  },
+});
+
+/** Turns vector hits into echoes: the card text and the title of its canvas. */
+export const echoesFor = internalQuery({
+  args: { nodeIds: v.array(v.id("nodes")) },
+  returns: v.array(echo),
+  handler: async (ctx, { nodeIds }) => {
+    const out: Array<{ canvasId: Id<"canvases">; canvasTitle: string; text: string }> = [];
+    for (const id of nodeIds) {
+      const node = await ctx.db.get("nodes", id);
+      if (node === null || node.state !== "accepted") continue;
+      const canvas = await ctx.db.get("canvases", node.canvasId);
+      if (canvas === null) continue;
+      out.push({ canvasId: canvas._id, canvasTitle: canvas.title, text: node.text });
+    }
+    return out;
+  },
+});
+
+export const setEchoes = internalMutation({
+  args: { dumpId: v.id("dumps"), echoes: v.array(echo) },
+  returns: v.null(),
+  handler: async (ctx, { dumpId, echoes }) => {
+    if (await ctx.db.get("dumps", dumpId)) await ctx.db.patch("dumps", dumpId, { echoes });
+    return null;
   },
 });

@@ -30,13 +30,16 @@ planning a project, untangling a decision, or mapping a problem.
    with no refresh.
 8. **Tidy button:** automatic layout for messy areas of the map.
 
-### Nice to have (only if time allows)
-- Other ways to view the same canvas: **Board** (problems, ideas, questions,
-  next steps) and **Outline** (an indented list to export as markdown).
-- "What's missing?" button: the AI suggests open questions and gaps as ghost
+### Nice to have (done 2026-12-15)
+- ✅ Other ways to view the same canvas: **Board** (problems, ideas, questions,
+  next steps, facts) and **Outline** (an indented list to export as markdown).
+- ✅ "What's missing?" button: the AI suggests open questions and gaps as ghost
   cards.
-- Share a read-only link to a canvas.
-- Export as PNG or markdown.
+- ✅ Share a read-only link to a canvas.
+- ✅ Export as PNG or markdown.
+- ✅ Link input and cross-canvas memory, built without the Firecrawl and
+  Supermemory partners: links are read by our own safe fetcher, and "echoes"
+  come from Convex vector search over the owner's other canvases.
 
 ### Not in this version
 Live cursors, multi-person editing beyond what live updates already give,

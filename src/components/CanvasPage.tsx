@@ -33,12 +33,22 @@ import { Inbox } from "./Inbox";
 import { CreatePanel } from "./CreatePanel";
 import { Logo } from "./Logo";
 import { UserMenu } from "./UserMenu";
+import {
+  BoardView,
+  ExportMenu,
+  OutlineView,
+  ViewSwitch,
+  type MapView,
+} from "./MapViews";
+import { ShareButton } from "./ShareButton";
 
 const nodeTypes = { card: CardNode };
 
 export function CanvasPage({ canvasId }: { canvasId: Id<"canvases"> }) {
   const { data: list } = useQuery(convexQuery(api.canvases.list, {}));
   const canvas = list?.find((c) => c._id === canvasId);
+  const { data: board } = useQuery(convexQuery(api.board.get, { canvasId }));
+  const [view, setView] = useState<MapView>("map");
   if (list !== undefined && canvas === undefined) {
     return (
       <div className="grid h-full place-items-center text-center">
@@ -69,11 +79,17 @@ export function CanvasPage({ canvasId }: { canvasId: Id<"canvases"> }) {
             />
           )}
         </div>
-        <UserMenu />
+        <div className="flex items-center gap-2">
+          <ViewSwitch view={view} onChange={setView} />
+          <ShareButton canvasId={canvasId} />
+          {board && canvas && <ExportMenu title={canvas.title} board={board} />}
+          <span className="mx-1 h-5 w-px bg-line" />
+          <UserMenu />
+        </div>
       </header>
       <div className="relative flex-1 overflow-hidden">
         <ReactFlowProvider>
-          <Board canvasId={canvasId} />
+          <Board canvasId={canvasId} view={view} onView={setView} />
         </ReactFlowProvider>
       </div>
     </div>
@@ -129,9 +145,13 @@ const sameData = (a: CardData, b: CardData) =>
 export function Board({
   canvasId,
   demoBoard,
+  view = "map",
+  onView,
 }: {
   canvasId: Id<"canvases">;
   demoBoard?: BoardData;
+  view?: MapView;
+  onView?: (view: MapView) => void;
 }) {
   const { data: liveBoard } = useQuery(
     convexQuery(api.board.get, demoBoard ? "skip" : { canvasId }),
@@ -393,80 +413,108 @@ export function Board({
         )}
       </AnimatePresence>
       <div className="relative min-w-0 flex-1">
-        <ReactFlow<CardNodeType, Edge>
-          nodes={shownNodes}
-          edges={shownEdges}
-          nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
-          onNodeDragStart={onNodeDragStart}
-          onNodeDragStop={onNodeDragStop}
-          onConnect={onConnect}
-          onEdgeClick={(_e, edge) => {
-            if ((edge.data as { suggested?: boolean } | undefined)?.suggested) {
-              decideEdge.mutate({
-                edgeId: edge.id as Id<"edges">,
-                accept: true,
-              });
-            }
-          }}
-          onNodesDelete={(deleted) =>
-            removeNodes.mutate({
-              canvasId,
-              nodeIds: deleted.map((n) => n.id as Id<"nodes">),
-            })
-          }
-          onEdgesDelete={(deleted) =>
-            removeEdges.mutate({
-              canvasId,
-              edgeIds: deleted.map((e) => e.id as Id<"edges">),
-            })
-          }
-          onDoubleClick={(e) => {
-            if (
-              (e.target as HTMLElement).classList.contains("react-flow__pane")
-            )
-              addCardAt(e.clientX, e.clientY);
-          }}
-          zoomOnDoubleClick={false}
-          deleteKeyCode={["Backspace", "Delete"]}
-          // Small maps open showing everything. Big maps open on their first part, so the first
-          // frame renders a few dozen cards instead of thousands; zoom out to see the rest.
-          fitView
-          fitViewOptions={
-            board.nodes.length > BIG_MAP_NODES
-              ? {
-                  maxZoom: 1,
-                  padding: 0.2,
-                  nodes: board.nodes.slice(0, 40).map((n) => ({ id: n._id })),
-                }
-              : { maxZoom: 1, padding: 0.3 }
-          }
-          minZoom={0.05}
-          maxZoom={2}
-          // Only cards and arrows on screen are rendered: big maps stay smooth at any zoom.
-          onlyRenderVisibleElements
-          elevateEdgesOnSelect={false}
-        >
-          {overview ? (
-            <OverviewCanvas nodes={nodes} groups={board.groups} links={links} />
-          ) : (
-            <GroupZones groups={board.groups} nodes={nodes} />
-          )}
-          <Background gap={26} size={1.4} color="#2a2a2d" />
-          <Controls
-            showInteractive={false}
-            position="bottom-right"
-            style={{ marginRight: 232 }}
-          />
-          {(board.nodes.length ?? 0) <= 1500 && (
-            <MiniMap
-              pannable
-              zoomable
-              nodeColor="#f0eee5"
-              nodeBorderRadius={2}
+        {view !== "map" ? (
+          view === "board" ? (
+            <BoardView
+              board={board}
+              onOpenCard={(id) => {
+                onView?.("map");
+                setTimeout(
+                  () =>
+                    void fitView({
+                      nodes: [{ id }],
+                      maxZoom: 1.1,
+                      duration: 500,
+                    }),
+                  250,
+                );
+              }}
             />
-          )}
-        </ReactFlow>
+          ) : (
+            <OutlineView board={board} />
+          )
+        ) : (
+          <ReactFlow<CardNodeType, Edge>
+            nodes={shownNodes}
+            edges={shownEdges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDragStop={onNodeDragStop}
+            onConnect={onConnect}
+            onEdgeClick={(_e, edge) => {
+              if (
+                (edge.data as { suggested?: boolean } | undefined)?.suggested
+              ) {
+                decideEdge.mutate({
+                  edgeId: edge.id as Id<"edges">,
+                  accept: true,
+                });
+              }
+            }}
+            onNodesDelete={(deleted) =>
+              removeNodes.mutate({
+                canvasId,
+                nodeIds: deleted.map((n) => n.id as Id<"nodes">),
+              })
+            }
+            onEdgesDelete={(deleted) =>
+              removeEdges.mutate({
+                canvasId,
+                edgeIds: deleted.map((e) => e.id as Id<"edges">),
+              })
+            }
+            onDoubleClick={(e) => {
+              if (
+                (e.target as HTMLElement).classList.contains("react-flow__pane")
+              )
+                addCardAt(e.clientX, e.clientY);
+            }}
+            zoomOnDoubleClick={false}
+            deleteKeyCode={["Backspace", "Delete"]}
+            // Small maps open showing everything. Big maps open on their first part, so the first
+            // frame renders a few dozen cards instead of thousands; zoom out to see the rest.
+            fitView
+            fitViewOptions={
+              board.nodes.length > BIG_MAP_NODES
+                ? {
+                    maxZoom: 1,
+                    padding: 0.2,
+                    nodes: board.nodes.slice(0, 40).map((n) => ({ id: n._id })),
+                  }
+                : { maxZoom: 1, padding: 0.3 }
+            }
+            minZoom={0.05}
+            maxZoom={2}
+            // Only cards and arrows on screen are rendered: big maps stay smooth at any zoom.
+            onlyRenderVisibleElements
+            elevateEdgesOnSelect={false}
+          >
+            {overview ? (
+              <OverviewCanvas
+                nodes={nodes}
+                groups={board.groups}
+                links={links}
+              />
+            ) : (
+              <GroupZones groups={board.groups} nodes={nodes} />
+            )}
+            <Background gap={26} size={1.4} color="#2a2a2d" />
+            <Controls
+              showInteractive={false}
+              position="bottom-right"
+              style={{ marginRight: 232 }}
+            />
+            {(board.nodes.length ?? 0) <= 1500 && (
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor="#f0eee5"
+                nodeBorderRadius={2}
+              />
+            )}
+          </ReactFlow>
+        )}
 
         {/* Toolbar */}
         <div className="absolute left-4 top-4 z-10 flex gap-2">
@@ -479,26 +527,33 @@ export function Board({
               → Inbox
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={(e) => {
-              const rect = (
-                e.currentTarget.closest(".relative") as HTMLElement
-              ).getBoundingClientRect();
-              addCardAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            }}
-          >
-            + Card
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void runTidy()}
-            disabled={tidying || nodes.length < 2}
-          >
-            {tidying ? "Tidying…" : "Tidy"}
-          </Button>
+          {view === "map" && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={(e) => {
+                  const rect = (
+                    e.currentTarget.closest(".relative") as HTMLElement
+                  ).getBoundingClientRect();
+                  addCardAt(
+                    rect.left + rect.width / 2,
+                    rect.top + rect.height / 2,
+                  );
+                }}
+              >
+                + Card
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void runTidy()}
+                disabled={tidying || nodes.length < 2}
+              >
+                {tidying ? "Tidying…" : "Tidy"}
+              </Button>
+            </>
+          )}
           <Button size="sm" onClick={() => setCreateOpen((o) => !o)}>
             {createOpen ? "Close Create" : "✦ Create"}
           </Button>
@@ -541,7 +596,7 @@ export function Board({
 
         {/* Empty state */}
         <AnimatePresence>
-          {board.nodes.length === 0 && (
+          {board.nodes.length === 0 && view === "map" && (
             <motion.div
               className="pointer-events-none absolute inset-0 grid place-items-center"
               initial={{ opacity: 0 }}

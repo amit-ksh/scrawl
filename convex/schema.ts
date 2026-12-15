@@ -21,6 +21,23 @@ export const edgeKind = v.union(
 /** AI output starts as "suggested" (ghost); the user accepts it. */
 export const itemState = v.union(v.literal("suggested"), v.literal("accepted"));
 
+/** Where a dump came from. */
+export const dumpKind = v.union(
+  v.literal("text"),
+  v.literal("voice"),
+  v.literal("gaps"),
+  v.literal("image"),
+  v.literal("pdf"),
+  v.literal("link"),
+);
+
+/** A card in another of the owner's canvases that a dump echoes. */
+export const echo = v.object({
+  canvasId: v.id("canvases"),
+  canvasTitle: v.string(),
+  text: v.string(),
+});
+
 export const creationFormat = v.union(
   v.literal("prd"),
   v.literal("resume"),
@@ -43,13 +60,21 @@ export default defineSchema({
     ownerId: v.id("users"),
     title: v.string(),
     updatedAt: v.number(),
-  }).index("by_owner", ["ownerId", "updatedAt"]),
+    /** Set while a read-only share link is on; anyone with it can view (not edit) the map. */
+    shareToken: v.optional(v.string()),
+  })
+    .index("by_owner", ["ownerId", "updatedAt"])
+    .index("by_share", ["shareToken"]),
 
   dumps: defineTable({
     canvasId: v.id("canvases"),
-    /** text: typed or pasted; voice: recorded then transcribed; image / pdf: uploaded files read by the model; gaps: "what's missing?". */
-    kind: v.union(v.literal("text"), v.literal("voice"), v.literal("gaps"), v.literal("image"), v.literal("pdf")),
+    /** text: typed or pasted; voice: recorded then transcribed; image / pdf: uploaded files read by the model; link: a web page; gaps: "what's missing?". */
+    kind: dumpKind,
     text: v.string(),
+    /** For link dumps: the page address. */
+    url: v.optional(v.string()),
+    /** Related cards found in the owner's other canvases. */
+    echoes: v.optional(v.array(echo)),
     storageId: v.optional(v.id("_storage")),
     fileName: v.optional(v.string()),
     /** What the AI added, for the inbox list. */

@@ -12,12 +12,28 @@ const PerfHarness = import.meta.env.DEV
   ? lazy(() => import("./components/PerfHarness"))
   : null;
 
+// Shared, read-only canvases open without signing in.
+const SharedPage = lazy(() =>
+  import("./components/SharedPage").then((m) => ({ default: m.SharedPage })),
+);
+
 // The canvas (React Flow) loads only when a canvas is opened.
 const CanvasPage = lazy(() =>
   import("./components/CanvasPage").then((m) => ({ default: m.CanvasPage })),
 );
 
 export default function App() {
+  const route = useRoute();
+  if (route.page === "shared") {
+    return (
+      <>
+        <Suspense fallback={null}>
+          <SharedPage key={route.token} token={route.token} />
+        </Suspense>
+        <Toaster />
+      </>
+    );
+  }
   if (PerfHarness && window.location.hash.startsWith("#/perf")) {
     return (
       <Suspense fallback={null}>

@@ -13,7 +13,7 @@
 - **Auth:** WorkOS
 - **AI models:** openai.gpt-oss-120b-1:0 (Bedrock, maps and plans), zai.glm-4.7-flash (Bedrock, Create writing), us.amazon.nova-2-lite-v1:0 (Bedrock, reading images and PDFs), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
 - **Started:** 2026-12-15T03:22:37Z
-- **Last updated:** 2026-12-15T13:06:20Z
+- **Last updated:** 2026-12-15T13:34:53Z
 
 ## Partner evidence
 
@@ -82,3 +82,12 @@ Scrawl's own map and deck tasks: gpt-oss-120b builds maps and Create plans,
 GLM 4.7 Flash writes Create output, and Nova 2 Lite only reads images and PDFs.
 Each is set by its own variable; the IAM policy allows just these models
 (`convex/ai.ts`, `convex/convex.config.ts`).
+
+### 2026-12-15 - working tree
+Finished the original plan: Board and Outline views, PNG and Markdown export,
+and read-only share links that open without signing in (`convex/share.ts`,
+`src/components/SharedPage.tsx`, `src/lib/mapExport.ts`). Pasting a link maps
+the web page through a fetcher that only reads public addresses
+(`convex/lib/webpage.ts`), and each dump now shows echoes: related cards in the
+owner's other canvases, found with Convex vector search. Create streams its text
+into the panel as it's written.

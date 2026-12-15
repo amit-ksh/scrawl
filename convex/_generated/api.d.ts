@@ -16,8 +16,10 @@ import type * as dumps from "../dumps.js";
 import type * as edges from "../edges.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_webpage from "../lib/webpage.js";
 import type * as nodes from "../nodes.js";
 import type * as pipeline from "../pipeline.js";
+import type * as share from "../share.js";
 import type * as suggestions from "../suggestions.js";
 import type * as users from "../users.js";
 
@@ -36,8 +38,10 @@ declare const fullApi: ApiFromModules<{
   edges: typeof edges;
   "lib/access": typeof lib_access;
   "lib/limits": typeof lib_limits;
+  "lib/webpage": typeof lib_webpage;
   nodes: typeof nodes;
   pipeline: typeof pipeline;
+  share: typeof share;
   suggestions: typeof suggestions;
   users: typeof users;
 }>;

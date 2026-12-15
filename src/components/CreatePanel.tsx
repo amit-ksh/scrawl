@@ -225,7 +225,9 @@ function DocumentView({
       <div className="mb-2 flex items-center justify-between">
         <span className="label-mono text-faint">
           {busy
-            ? `Writing… ${Math.max(0, Math.round((now - creation._creationTime) / 1000))}s`
+            ? `Writing… ${Math.max(0, Math.round((now - creation._creationTime) / 1000))}s${
+                creation.content ? ` · ${(creation.content.length / 1024).toFixed(1)} KB` : ""
+              }`
             : creation.status === "failed"
               ? "Failed"
               : "Ready"}
@@ -294,6 +296,8 @@ function DocumentView({
             )}
           </AnimatePresence>
         </>
+      ) : isHtml && busy && creation.content ? (
+        <LiveSource html={creation.content} />
       ) : (
         <div className="ruled min-h-64 rounded-xs bg-paper px-8 py-7 text-ink shadow-[0_18px_40px_-18px_rgba(0,0,0,0.7)]">
           {busy && !creation.content ? (
@@ -326,6 +330,24 @@ function DocumentView({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** While a page is being written: the newest lines of its source, scrolling like a typewriter. */
+function LiveSource({ html }: { html: string }) {
+  const tail = html.split("\n").slice(-28).join("\n");
+  return (
+    <div className="relative h-[520px] overflow-hidden rounded-xs border border-line bg-surface">
+      <pre className="absolute inset-x-0 bottom-0 whitespace-pre-wrap break-all px-4 py-3 font-mono text-[11px] leading-5 text-chalk/70">
+        {tail}
+        <motion.span
+          className="ml-0.5 inline-block h-3 w-1.5 translate-y-0.5 bg-lime"
+          animate={{ opacity: [1, 0, 1] }}
+          transition={{ duration: 0.9, repeat: Infinity }}
+        />
+      </pre>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-surface to-transparent" />
     </div>
   );
 }

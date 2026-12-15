@@ -10,15 +10,19 @@ Built for [Build Break](https://buildbreak.sh) on Convex.
 
 ## Features
 
-- **Inbox:** type or paste a dump, or record one with **Talk it out**. Each dump shows its live status: queued, mapping, mapped or failed (with Retry).
+- **Inbox:** type or paste a dump, paste a link to map a web page, or record one with **Talk it out**. Each dump shows its live status: queued, mapping, mapped or failed (with Retry).
 - **AI mapping:** cards (idea / question / task / risk / fact), themed groups and labelled arrows, saved as dashed *suggested* items. Keep (✓), discard (✕), click a dashed arrow to keep it, or **Accept all / Reject all**.
 - **Grows with you:** every card is embedded. A new dump finds related cards with vector search, and links to them.
+- **Echoes:** a new dump also searches your other canvases, and the inbox shows related cards there ("echoes in *Hiring plan*") with a link to open them.
 - **What's missing?** reviews the map and suggests open questions, risks and next steps.
 - **Hand editing:** double-click to add or edit, drag to connect, Delete to remove. Moved or edited cards are locked from AI changes.
 - **Tidy:** a layered auto-layout (elkjs) that keeps each group together.
 - **Live:** every screen is a live Convex query, so open tabs update together.
 - **Files:** drop, paste or attach images (designs, screenshots, whiteboards) and PDFs (briefs, notes, CVs). The model reads them into notes, which are mapped like any dump.
-- **Create:** ask for anything (a report, resume, PRD, presentation, HTML landing page, dashboard or small interactive tool) and Scrawl builds it from the whole canvas. Written documents render on paper (copy, `.md`, print to PDF); HTML runs in a sandboxed preview with full screen and `.html` download.
+- **Three views:** **Map**, **Board** (columns: problems & risks, ideas, questions, next steps, facts) and **Outline** (an indented list by group, with each card's links).
+- **Export:** the whole map as a PNG (drawn off screen, so every card is included) or as a Markdown outline (download or copy).
+- **Share:** a read-only link (`#/s/<token>`) anyone can open without signing in. Viewers see only accepted cards, can switch views and export, and can't edit. Turning sharing off kills the link at once.
+- **Create:** ask for anything (a report, resume, PRD, presentation, HTML landing page, dashboard or small interactive tool) and Scrawl builds it from the whole canvas, streaming the text into the panel as it's written. Written documents render on paper (copy, `.md`, print to PDF); HTML runs in a sandboxed preview with full screen and `.html` download.
 - **Big maps:** only on-screen cards render, zoomed-out cards switch to a light version, and big maps below 25% zoom are drawn on one canvas. Tested smooth at 5,000 cards (`#/perf?n=5000` in dev).
 - **Accounts:** WorkOS AuthKit sign-in (email code, Google, GitHub, Microsoft, Apple). Every function checks ownership.
 - **Monitoring:** Sentry captures frontend errors, traces, logs and replays, plus failed AI pipeline runs.
@@ -61,7 +65,7 @@ Set these on the Convex deployment (`npx convex env set NAME value`, or the dash
 | Variable | Needed for | Notes |
 |---|---|---|
 | `AWS_PROFILE` | AI, local only | A `~/.aws` profile with Bedrock access, e.g. `actionbox-app` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AI, cloud | Keys of an IAM user that may call `bedrock:InvokeModel` on the models below |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AI, cloud | Keys of an IAM user that may call `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the models below |
 | `BEDROCK_REGION` | AI | Default `us-east-1` |
 | `BEDROCK_MAP_MODEL_ID` | AI | Maps, "What's missing?" and Create plans. Default `openai.gpt-oss-120b-1:0` |
 | `BEDROCK_WRITER_MODEL_ID` | AI | Create documents, pages and decks. Default `zai.glm-4.7-flash` |
@@ -87,9 +91,13 @@ vercel deploy --prod --yes    # frontend → Vercel (builds with `npm run build`
 - Vercel variables: `VITE_CONVEX_URL`, `VITE_WORKOS_CLIENT_ID`, `VITE_WORKOS_REDIRECT_URI`, `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`, and the secret `SENTRY_AUTH_TOKEN` (source map upload). Deploy with `vercel deploy --prod --build-env SENTRY_RELEASE=scrawl@$(git rev-parse --short HEAD)`.
 - A custom domain needs its `/callback` URL added to the WorkOS redirect URIs and CORS origins.
 
+### Link dumps
+
+A dump that is only an `http(s)` address is fetched by the Convex Node action and its main text is mapped (no third-party scraper). It reads public pages only: private and link-local addresses are refused (checked again after each redirect, at most 3), with a 15 s timeout, a 2 MB cap and HTML or plain text only.
+
 ### AWS access
 
-IAM policy `scrawl-bedrock-invoke` allows only `bedrock:InvokeModel` on gpt-oss-120b, GLM 4.7 Flash, Nova 2 Lite and Titan Text Embeddings V2. It is attached to two IAM users:
+IAM policy `scrawl-bedrock-invoke` allows only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` (for Create's live writing) on gpt-oss-120b, GLM 4.7 Flash, Nova 2 Lite and Titan Text Embeddings V2. It is attached to two IAM users:
 
 | User | Used by | Credentials |
 |---|---|---|

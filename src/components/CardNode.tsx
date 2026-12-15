@@ -22,6 +22,8 @@ export type CardData = {
   suggested: boolean;
   /** When the card first appeared (0 = it was already there when the canvas opened). */
   bornAt?: number;
+  /** Shared, view-only canvases: no editing, no suggestion buttons. */
+  readOnly?: boolean;
 };
 
 /** Below this zoom the card renders a light version: no controls, just its kind and title. */
@@ -33,7 +35,27 @@ export type CardNodeType = Node<CardData, "card">;
 function CardNodeImpl(props: NodeProps<CardNodeType>) {
   // Re-renders only when the zoom crosses the threshold, not on every frame.
   const compact = useViewportStore((s) => s.transform[2] < COMPACT_ZOOM);
-  return compact ? <CompactCard data={props.data} /> : <FullCard {...props} />;
+  if (compact) return <CompactCard data={props.data} />;
+  return props.data.readOnly ? <ReadOnlyCard data={props.data} /> : <FullCard {...props} />;
+}
+
+/** A full card with no controls, for shared links. */
+function ReadOnlyCard({ data }: { data: CardData }) {
+  const kind = KIND_STYLE[data.kind];
+  return (
+    <div className="sc-card w-60 rounded-xs bg-paper text-ink shadow-[0_14px_30px_-14px_rgba(0,0,0,0.8)]">
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <div className="flex items-center gap-1.5 border-b border-paper-line px-3 py-1.5">
+        <span className="h-2 w-2 rounded-[1px]" style={{ background: kind.dot }} />
+        <span className="label-mono">{kind.label}</span>
+      </div>
+      <div className="px-3 py-2.5 text-[13.5px] leading-snug">
+        <p className="whitespace-pre-wrap">{data.text}</p>
+        {data.detail && <p className="mt-1.5 text-xs text-ink-soft">{data.detail}</p>}
+      </div>
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+    </div>
+  );
 }
 
 /** Cheap card for zoomed-out views: plain DOM, no motion, no hooks. */

@@ -12,7 +12,7 @@ import { VoiceButton } from "./VoiceButton";
 import { ACCEPT, checkFile, uploadTo } from "../lib/upload";
 import { toast } from "../lib/toast";
 
-const KIND_LABEL: Record<string, string> = { text: "Text", voice: "Voice", gaps: "Review", image: "Image", pdf: "PDF" };
+const KIND_LABEL: Record<string, string> = { text: "Text", voice: "Voice", gaps: "Review", image: "Image", pdf: "PDF", link: "Link" };
 
 const STATUS: Record<string, { label: string; className: string }> = {
   queued: { label: "Queued", className: "text-muted" },
@@ -93,7 +93,7 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
         <div className="relative rounded-xs bg-paper text-ink ruled">
           <textarea
             className="nowheel block h-40 w-full resize-none bg-transparent px-3 pt-[3px] font-mono text-[12.5px] leading-6 outline-none placeholder:text-ink-soft/60"
-            placeholder={"launch in march?? before the conf\npricing… freemium or trial\nworried about onboarding drop-off"}
+            placeholder={"launch in march?? before the conf\npricing… freemium or trial\nworried about onboarding drop-off\n\n(or paste a link to map a web page)"}
             value={text}
             maxLength={6000}
             onChange={(e) => setText(e.target.value)}
@@ -140,7 +140,7 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
           />
         </div>
         <p className="mt-2 font-mono text-[10.5px] text-faint">
-          Ctrl/⌘ + Enter to map · drop or paste images and PDFs
+          Ctrl/⌘ + Enter to map · paste a link · drop images and PDFs
         </p>
       </div>
 
@@ -195,6 +195,16 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
                   {d.fileUrl && (
                     <img src={d.fileUrl} alt={d.fileName ?? "Uploaded image"} className="mt-2 max-h-28 w-full rounded-xs object-cover" />
                   )}
+                  {d.kind === "link" && d.url && (
+                    <a
+                      href={d.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="mt-2 block truncate font-mono text-[11px] text-sky hover:text-chalk"
+                    >
+                      🔗 {d.url.replace(/^https?:\/\//, "")}
+                    </a>
+                  )}
                   {d.kind === "pdf" && d.fileName && (
                     <p className="mt-2 truncate font-mono text-[11px] text-sky">📄 {d.fileName}</p>
                   )}
@@ -204,8 +214,25 @@ export function Inbox({ canvasId, onClose }: { canvasId: Id<"canvases">; onClose
                         ? d.status === "failed" ? "Voice recording" : "Transcribing your recording…"
                         : d.kind === "image" || d.kind === "pdf"
                           ? d.status === "failed" ? "" : "Reading the file…"
-                          : "")}
+                          : d.kind === "link"
+                            ? d.status === "failed" ? "" : "Reading the page…"
+                            : "")}
                   </p>
+                  {d.echoes && d.echoes.length > 0 && (
+                    <div className="mt-2 border-t border-line pt-2">
+                      <p className="font-hand text-base leading-none text-amber">echoes in your other canvases</p>
+                      <ul className="mt-1 space-y-1">
+                        {d.echoes.map((e, i) => (
+                          <li key={i} className="text-[11.5px] leading-snug text-chalk/80">
+                            “{e.text}” <span className="text-faint">in</span>{" "}
+                            <a href={`#/c/${e.canvasId}`} className="text-amber hover:text-chalk">
+                              {e.canvasTitle}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   {d.status === "failed" && (
                     <div className="mt-2 flex items-start justify-between gap-2">
                       <p className="text-xs text-scribble">{d.error}</p>
