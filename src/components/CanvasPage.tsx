@@ -284,7 +284,7 @@ function Board({ canvasId }: { canvasId: Id<"canvases"> }) {
         })),
       });
       setTimeout(
-        () => void fitView({ padding: 0.2, maxZoom: 1, duration: 600 }),
+        () => void fitView({ padding: { top: "90px", right: "40px", bottom: "40px", left: "40px" }, maxZoom: 1, duration: 600 }),
         50,
       );
     } catch {
