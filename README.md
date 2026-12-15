@@ -65,7 +65,8 @@ Set these on the Convex deployment (`npx convex env set NAME value`, or the dash
 | `BEDROCK_MODEL_ID` | AI | Default `us.amazon.nova-2-lite-v1:0`; `us.anthropic.claude-haiku-5-5` once enabled |
 | `BEDROCK_EMBEDDING_MODEL_ID` | AI | Default `amazon.titan-embed-text-v2:0` |
 | `ASSEMBLYAI_API_KEY` | Voice | Without it, voice dumps fail with a clear message |
-| `PASSKEY_RP_ID`, `PASSKEY_ORIGIN` | Production | e.g. `scrawl.example.com` and `https://scrawl.example.com` |
+| `WORKOS_CLIENT_ID` | Sign-in | WorkOS AuthKit client id (Convex verifies its tokens). The frontend also needs `VITE_WORKOS_CLIENT_ID` and `VITE_WORKOS_REDIRECT_URI` (`…/callback`) |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Monitoring | Backend errors; the frontend uses `VITE_SENTRY_DSN` |
 
 ## Deploy
 
@@ -79,8 +80,9 @@ vercel deploy --prod --yes    # frontend → Vercel (builds with `npm run build`
 ```
 
 - Vercel project variable: `VITE_CONVEX_URL` = the production `.convex.cloud` URL.
-- Production Convex variables: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (IAM user `scrawl-prod`), `BEDROCK_REGION`, `ASSEMBLYAI_API_KEY`, `PASSKEY_RP_ID=scrawl-ten.vercel.app`, `PASSKEY_ORIGIN=https://scrawl-ten.vercel.app`.
-- A custom domain needs new `PASSKEY_*` values. Passkeys made on the old domain stop working there.
+- Production Convex variables: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (IAM user `scrawl-prod`), `BEDROCK_REGION`, `ASSEMBLYAI_API_KEY`, `WORKOS_CLIENT_ID`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`.
+- Vercel variables: `VITE_CONVEX_URL`, `VITE_WORKOS_CLIENT_ID`, `VITE_WORKOS_REDIRECT_URI`, `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`, and the secret `SENTRY_AUTH_TOKEN` (source map upload). Deploy with `vercel deploy --prod --build-env SENTRY_RELEASE=scrawl@$(git rev-parse --short HEAD)`.
+- A custom domain needs its `/callback` URL added to the WorkOS redirect URIs and CORS origins.
 
 ### AWS access
 
