@@ -8,11 +8,37 @@ import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { embed, embedMany, generateText, NoObjectGeneratedError, Output } from "ai";
 import { AssemblyAI } from "assemblyai";
+import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { env, internalAction, type ActionCtx } from "./_generated/server";
 import { EMBEDDING_DIMENSIONS } from "./schema";
+
+let sentryReady = false;
+/** Starts Sentry once per Node runtime, if a DSN is set on the deployment. */
+function initSentry() {
+  if (sentryReady || !env.SENTRY_DSN) return;
+  Sentry.init({
+    dsn: env.SENTRY_DSN,
+    environment: env.SENTRY_ENVIRONMENT ?? "development",
+    // Convex actions are short-lived; errors and logs are what matter here.
+    tracesSampleRate: 0,
+  });
+  sentryReady = true;
+}
+
+/** Reports a failed pipeline run. Dump text never leaves Convex; only ids and the kind do. */
+async function reportFailure(err: unknown, dumpId: string, kind: string) {
+  if (!sentryReady) return;
+  Sentry.withScope((scope) => {
+    scope.setTag("pipeline.kind", kind);
+    scope.setContext("dump", { dumpId, kind });
+    Sentry.captureException(err);
+  });
+  Sentry.logger.error("dump mapping failed", { dumpId, kind });
+  await Sentry.flush(2000);
+}
 
 const DEFAULT_MODEL = "us.amazon.nova-2-lite-v1:0";
 const DEFAULT_EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0";
@@ -154,6 +180,7 @@ export const processDump = internalAction({
   args: { dumpId: v.id("dumps") },
   returns: v.null(),
   handler: async (ctx, { dumpId }) => {
+    initSentry();
     const job = await ctx.runMutation(internal.pipeline.start, { dumpId });
     if (job === null) return null;
     try {
@@ -250,8 +277,10 @@ export const processDump = internalAction({
       }
     } catch (err) {
       console.error("dump failed", dumpId, err);
+      await reportFailure(err, dumpId, job.kind);
       await ctx.runMutation(internal.pipeline.fail, { dumpId, error: friendly(err) });
     }
     return null;
   },
 });
+

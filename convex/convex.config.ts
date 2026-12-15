@@ -16,6 +16,9 @@ const app = defineApp({
     BEDROCK_MODEL_ID: v.optional(v.string()),
     BEDROCK_EMBEDDING_MODEL_ID: v.optional(v.string()),
     AWS_PROFILE: v.optional(v.string()), // local development only: which ~/.aws profile to use
+    // Sentry, for errors from the AI pipeline (Node action).
+    SENTRY_DSN: v.optional(v.string()),
+    SENTRY_ENVIRONMENT: v.optional(v.string()),
     // AssemblyAI, for voice dumps.
     ASSEMBLYAI_API_KEY: v.optional(v.string()),
   },

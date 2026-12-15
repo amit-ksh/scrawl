@@ -37,6 +37,8 @@ type Env = {
   readonly BEDROCK_REGION: string | undefined;
   readonly PASSKEY_ORIGIN: string | undefined;
   readonly PASSKEY_RP_ID: string | undefined;
+  readonly SENTRY_DSN: string | undefined;
+  readonly SENTRY_ENVIRONMENT: string | undefined;
 };
 
 /**
