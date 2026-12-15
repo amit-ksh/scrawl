@@ -2,7 +2,7 @@
 
 - **Project:** Scrawl
 - **Event:** Build Break
-- **What it does:** Dump messy notes, voice, images or PDFs, and Scrawl maps them into grouped, connected cards, then writes PRDs, resumes, READMEs and more from the map.
+- **What it does:** Dump messy notes, voice, images or PDFs, and Scrawl maps them into grouped, connected cards, then builds whatever you ask for from the map: documents, presentations, HTML pages and small tools.
 - **Live app:** https://scrawl-ten.vercel.app
 - **Repo:** https://github.com/amit-ksh/scrawl
 - **Frontend:** Vercel
@@ -13,7 +13,7 @@
 - **Auth:** WorkOS
 - **AI models:** us.amazon.nova-2-lite-v1:0 (Bedrock, default), amazon.titan-embed-text-v2:0 (embeddings), AssemblyAI universal-3-5-pro / universal-2 (speech)
 - **Started:** 2026-12-15T03:22:37Z
-- **Last updated:** 2026-12-15T09:24:00Z
+- **Last updated:** 2026-12-15T09:57:41Z
 
 ## Partner evidence
 
@@ -67,3 +67,11 @@ like any dump. New Create panel writes PRDs, resumes, READMEs, pitches, blog
 posts, briefs or a custom document from the whole canvas
 (`src/instrument.ts`, `convex/auth.config.ts`, `convex/creations.ts`,
 `src/components/CreatePanel.tsx`).
+
+### 2026-12-15 - e98914e
+Create is now open-ended: a planning step decides between a written document and
+a self-contained HTML page, presentation or tool, and writes a specific brief
+first. HTML runs in a sandboxed iframe. The canvas renders only visible cards,
+simplifies them when zoomed out, and draws big maps on one canvas below 25%
+zoom; a 5,000-card stress test stays smooth (`convex/ai.ts`,
+`src/components/CreatePanel.tsx`, `src/components/OverviewCanvas.tsx`).

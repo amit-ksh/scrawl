@@ -18,7 +18,8 @@ Built for [Build Break](https://buildbreak.sh) on Convex.
 - **Tidy:** a layered auto-layout (elkjs) that keeps each group together.
 - **Live:** every screen is a live Convex query, so open tabs update together.
 - **Files:** drop, paste or attach images (designs, screenshots, whiteboards) and PDFs (briefs, notes, CVs). The model reads them into notes, which are mapped like any dump.
-- **Create:** write a PRD, resume, README, pitch, blog post, brief, or anything you describe, from the whole canvas. Copy, download as Markdown, or print to PDF.
+- **Create:** ask for anything (a report, resume, PRD, presentation, HTML landing page, dashboard or small interactive tool) and Scrawl builds it from the whole canvas. Written documents render on paper (copy, `.md`, print to PDF); HTML runs in a sandboxed preview with full screen and `.html` download.
+- **Big maps:** only on-screen cards render, zoomed-out cards switch to a light version, and big maps below 25% zoom are drawn on one canvas. Tested smooth at 5,000 cards (`#/perf?n=5000` in dev).
 - **Accounts:** WorkOS AuthKit sign-in (email code, Google, GitHub, Microsoft, Apple). Every function checks ownership.
 - **Monitoring:** Sentry captures frontend errors, traces, logs and replays, plus failed AI pipeline runs.
 
